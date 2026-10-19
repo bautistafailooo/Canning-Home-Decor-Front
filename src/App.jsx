@@ -1,4 +1,6 @@
 import { Route, Routes, useLocation } from 'react-router-dom'
+import { AuthProvider } from './context/AuthContext'
+import { CartProvider } from './context/CartContext'
 import Navigation from './components/Navigation'
 import Vines from './components/Vines'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -26,57 +28,61 @@ function App() {
   const showVines = CON_ENREDADERAS.includes(pathname)
 
   return (
-    <>
-      {showVines && <Vines />}
-      <Navigation />
+    // AuthProvider y CartProvider comparten la sesion y el carrito con
+    // todas las vistas y componentes, sin pasar props de mano en mano.
+    <AuthProvider>
+      <CartProvider>
+        {showVines && <Vines />}
+        <Navigation />
 
-      <main className="page">
-        <Routes>
-          {/* Publicas: cualquiera puede ver el catalogo */}
-          <Route path="/" element={<Home />} />
-          <Route path="/catalogo" element={<Catalog />} />
-          <Route path="/productos/:id" element={<ProductDetail />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/registro" element={<Register />} />
+        <main className="page">
+          <Routes>
+            {/* Publicas: cualquiera puede ver el catalogo */}
+            <Route path="/" element={<Home />} />
+            <Route path="/catalogo" element={<Catalog />} />
+            <Route path="/productos/:id" element={<ProductDetail />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/registro" element={<Register />} />
 
-          {/* Solo comprador (rol USER) */}
-          <Route
-            path="/carrito"
-            element={
-              <ProtectedRoute role="USER">
-                <Cart />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/mis-compras"
-            element={
-              <ProtectedRoute role="USER">
-                <Orders />
-              </ProtectedRoute>
-            }
-          />
+            {/* Solo comprador (rol USER) */}
+            <Route
+              path="/carrito"
+              element={
+                <ProtectedRoute role="USER">
+                  <Cart />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/mis-compras"
+              element={
+                <ProtectedRoute role="USER">
+                  <Orders />
+                </ProtectedRoute>
+              }
+            />
 
-          {/* Solo administrador (rol ADMIN) */}
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute role="ADMIN">
-                <AdminLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<AdminProducts />} />
-            <Route path="categorias" element={<AdminCategories />} />
-            <Route path="usuarios" element={<AdminUsers />} />
-          </Route>
+            {/* Solo administrador (rol ADMIN) */}
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute role="ADMIN">
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<AdminProducts />} />
+              <Route path="categorias" element={<AdminCategories />} />
+              <Route path="usuarios" element={<AdminUsers />} />
+            </Route>
 
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </main>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </main>
 
         <Footer />
-    </>
+      </CartProvider>
+    </AuthProvider>
   )
 }
 

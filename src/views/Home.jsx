@@ -12,6 +12,7 @@ function Home() {
   const [categories, setCategories] = useState([])
   const [featured, setFeatured] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   // MONTAJE: los dos pedidos salen juntos y se esperan de una (array vacio).
   useEffect(() => {
@@ -26,7 +27,11 @@ function Home() {
         setCategories(categoryPage.content)
         setFeatured(productPage.content)
       })
-      .catch((error) => console.error('Error al cargar la portada', error))
+      .catch((err) => {
+        console.error('Error al cargar la portada', err)
+        // Ademas de la consola, se le avisa al usuario en pantalla.
+        if (active) setError('No se pudieron cargar los productos. Probá de nuevo en un rato.')
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
@@ -51,11 +56,14 @@ function Home() {
         </div>
       </header>
 
+      {loading && <p className="loading">Cargando…</p>}
+      {error && <div className="alert">{error}</div>}
+
       {categories.length > 0 && (
         <section className="home-section">
           <h2>Elegí por ambiente</h2>
           <ul className="category-grid">
-            {categories.map((category) => (
+            {categories.map((category) => ( //map esta mostrando las categorias y cada categoria es un link que lleva a catalogo con el filtro de categoria
               <li key={category.id}>
                 {/* El filtro viaja en la URL, asi que este link abre el
                     catalogo ya filtrado por esa categoria. */}
@@ -66,7 +74,7 @@ function Home() {
         </section>
       )}
 
-      {!loading && featured.length > 0 && (
+      {featured.length > 0 && (
         <section className="home-section">
           <div className="home-section-header">
             <h2>Algunas piezas</h2>
@@ -75,7 +83,7 @@ function Home() {
             </Link>
           </div>
           <div className="product-grid">
-            {featured.map((product) => (
+            {featured.map((product) => ( //map esta mostrando los productos con product card
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

@@ -1,10 +1,14 @@
 import { Link } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useSelector } from 'react-redux'
 
-// Pie de pagina. Como Navigation, solo lee la sesion del contexto para
-// mostrar los links de cada rol: no tiene estado, efectos ni pedidos.
+// Pie de pagina. Como Navigation, solo lee la sesion del estado global
+// para mostrar los links de cada rol: no tiene estado, efectos ni pedidos.
 function Footer() {
-  const { isAdmin, isBuyer } = useAuth()
+  const { user } = useSelector((state) => state.user)
+
+  // Valores derivados: se calculan en cada render.
+  const isAdmin = user?.role === 'ADMIN'
+  const isBuyer = user?.role === 'USER'
 
   // Valor derivado en el render, no hace falta guardarlo en un estado.
   const year = new Date().getFullYear()

@@ -1,53 +1,35 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { URL, errorText, handleResponse } from '../api/config'
-import { useAuth } from '../context/AuthContext'
-import { useCart } from '../context/CartContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchProductById } from '../redux/productSlice'
+import { addItem } from '../redux/cartSlice'
 import Price from '../components/Price'
 import ProductPhoto from '../components/ProductPhoto'
 import QuantityPicker from '../components/QuantityPicker'
 
 function ProductDetail() {
   const { id } = useParams()
-  const { user, isBuyer } = useAuth()
-  const { addItem } = useCart()
+  const dispatch = useDispatch()
   const navigate = useNavigate()
 
-  const [product, setProduct] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [notFound, setNotFound] = useState(false)
+  const { product, loading, error } = useSelector((state) => state.product)
+  const { user } = useSelector((state) => state.user)
+
+  // Estado LOCAL: cosas de esta pantalla que no vienen del back.
   const [photoIndex, setPhotoIndex] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState(null)
 
-  // MONTAJE / ACTUALIZACION: un GET por producto.
+  // MONTAJE / ACTUALIZACION: un pedido por producto.
   // La dependencia es el id de la URL: solo se vuelve a pedir si cambia.
+  // Al cambiar de producto se vuelve a la primera foto y a la cantidad 1.
   useEffect(() => {
-    let active = true
-    setLoading(true)
-    setNotFound(false)
-
-    fetch(`${URL}/products/${id}`)
-      .then(handleResponse)
-      .then((data) => {
-        if (!active) return
-        setProduct(data)
-        setPhotoIndex(0)
-        setQuantity(1)
-      })
-      .catch(() => {
-        if (active) setNotFound(true)
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [id])
+    dispatch(fetchProductById(id))
+    setPhotoIndex(0)
+    setQuantity(1)
+    setNotice(null)
+  }, [dispatch, id])
 
   const handleAdd = () => {
     if (!user) {
@@ -57,23 +39,22 @@ function ProductDetail() {
 
     setAdding(true)
     setNotice(null)
-    addItem(product.id, quantity)
+
+    // unwrap() deja usar el resultado del dispatch como una promesa
+    // normal, solo para mostrar el aviso. El carrito ya quedo guardado en
+    // el estado global por el reducer: no se vuelve a pedir.
+    dispatch(addItem({ productId: product.id, quantity }))
+      .unwrap()
       .then(() => setNotice({ ok: true, text: 'Listo, lo agregaste al carrito.' }))
-      .catch((error) =>
-        setNotice({
-          ok: false,
-          text:
-            error.status === 400
-              ? 'No hay stock suficiente. Revisá cuántos tenés ya en el carrito.'
-              : errorText(error, 'No se pudo agregar al carrito. Probá de nuevo.'),
-        }),
-      )
+      .catch((err) => setNotice({ ok: false, text: err.message }))
       .finally(() => setAdding(false))
   }
 
   if (loading) return <p className="loading">Cargando producto…</p>
 
-  if (notFound) {
+  // Si el producto no existe o lo dieron de baja, el back responde 404 y
+  // la accion queda rechazada.
+  if (error || !product) {
     return (
       <section className="empty-state">
         <h1>No encontramos este producto</h1>
@@ -86,7 +67,7 @@ function ProductDetail() {
   }
 
   const photos = product.imageUrls ?? []
-  const canBuy = !user || isBuyer
+  const canBuy = !user || user.role === 'USER'
 
   return (
     <>
@@ -126,14 +107,11 @@ function ProductDetail() {
 
           {/* details es la descripcion larga; description, mas arriba, es
               el nombre. Es opcional: si el producto no la tiene, no se
-              dibuja nada en lugar de un hueco vacio.
-              white-space: pre-line en el CSS respeta los renglones que
-              haya escrito el admin en el textarea. */}
+              dibuja nada en lugar de un hueco vacio. */}
           {product.details && <p className="detail-text">{product.details}</p>}
 
           {/* El inventario no se muestra. Lo unico que ve quien compra
-              es si puede comprar o no: sin ese aviso, el boton
-              deshabilitado no tendria explicacion. */}
+              es si puede comprar o no. */}
           {!product.available && <p className="stock-note out">Sin stock por ahora.</p>}
 
           {notice && (

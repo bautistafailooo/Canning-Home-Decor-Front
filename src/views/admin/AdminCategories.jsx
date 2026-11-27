@@ -1,73 +1,45 @@
 import { useEffect, useState } from 'react'
-import { URL, errorText, handleResponse, headers } from '../../api/config'
-import { useAuth } from '../../context/AuthContext'
+import { useDispatch, useSelector } from 'react-redux'
+import {
+  createCategory,
+  deleteCategory,
+  fetchCategories,
+  updateCategory,
+} from '../../redux/categorySlice'
+import { notify } from '../../redux/uiSlice'
 import ConfirmButton from '../../components/ConfirmButton'
 
 function AdminCategories() {
-  const { token } = useAuth()
+  const dispatch = useDispatch()
+  const { categories, loading, error } = useSelector((state) => state.category)
 
-  const [categories, setCategories] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  // Estado LOCAL: los formularios. Lo que la persona escribe no es
+  // informacion del back. Los avisos de "listo" van al slice de
+  // interfaz con notify().
   const [newName, setNewName] = useState('')
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
-  const [saving, setSaving] = useState(false)
 
-  // MONTAJE: unico GET de categorias de esta pantalla.
+  // MONTAJE: unica vez que se piden las categorias en esta pantalla.
+  // Solo se piden si todavia no estan en el estado global.
   useEffect(() => {
-    let active = true
+    if (categories.length === 0) dispatch(fetchCategories())
+  }, [dispatch, categories.length])
 
-    fetch(`${URL}/categories`)
-      .then(handleResponse)
-      .then((data) => {
-        if (active) setCategories(data.content)
-      })
-      .catch(() => {
-        if (active) setError('No se pudieron cargar las categorías.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const showNotice = (text) => {
-    setError('')
-    setNotice(text)
-  }
-
-  // POST: el back devuelve la categoria creada (con su id) y se agrega al array.
+  // POST: el back devuelve la categoria creada, con su id, y el reducer
+  // la agrega al estado global. No se vuelve a pedir la lista.
   const handleCreate = (e) => {
     e.preventDefault()
     const description = newName.trim()
     if (!description) return
 
-    setSaving(true)
-    fetch(`${URL}/categories`, {
-      method: 'POST',
-      headers: headers(token),
-      body: JSON.stringify({ description }),
-    })
-      .then(handleResponse)
+    dispatch(createCategory(description))
+      .unwrap()
       .then((created) => {
-        setCategories((prev) => [...prev, created])
         setNewName('')
-        showNotice(`Creaste la categoría ${created.description}.`)
+        dispatch(notify(`Creaste la categoría ${created.description}.`))
       })
-      .catch((err) =>
-        setError(
-          err.status === 400
-            ? `Ya existe una categoría llamada ${description}.`
-            : errorText(err, 'No se pudo crear la categoría.'),
-        ),
-      )
-      .finally(() => setSaving(false))
+      .catch(() => {})
   }
 
   const startEdit = (category) => {
@@ -75,61 +47,35 @@ function AdminCategories() {
     setEditName(category.description)
   }
 
-  // PUT: se reemplaza solo la categoria editada.
+  // PUT: el reducer reemplaza solo la categoria editada.
   const handleRename = (e) => {
     e.preventDefault()
     const description = editName.trim()
     if (!description) return
 
-    setSaving(true)
-    fetch(`${URL}/categories/${editingId}`, {
-      method: 'PUT',
-      headers: headers(token),
-      body: JSON.stringify({ description }),
-    })
-      .then(handleResponse)
+    dispatch(updateCategory({ id: editingId, description }))
+      .unwrap()
       .then((updated) => {
-        setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
         setEditingId(null)
-        showNotice(`La categoría ahora se llama ${updated.description}.`)
+        dispatch(notify(`La categoría ahora se llama ${updated.description}.`))
       })
-      .catch((err) =>
-        setError(
-          err.status === 400
-            ? `Ya existe una categoría llamada ${description}.`
-            : errorText(err, 'No se pudo renombrar la categoría.'),
-        ),
-      )
-      .finally(() => setSaving(false))
+      .catch(() => {})
   }
 
-  // DELETE (204): se saca del array.
+  // DELETE: aca el borrado es real, asi que el reducer la saca del array.
+  // El back lo rechaza si la categoria todavia tiene productos.
   const handleDelete = (category) => {
-    fetch(`${URL}/categories/${category.id}`, {
-      method: 'DELETE',
-      headers: headers(token),
-    })
-      .then(handleResponse)
-      .then(() => {
-        setCategories((prev) => prev.filter((c) => c.id !== category.id))
-        showNotice(`Borraste la categoría ${category.description}.`)
-      })
-      .catch((err) =>
-        setError(
-          errorText(
-            err,
-            `No se puede borrar ${category.description} porque tiene productos. Cambiales la categoría primero.`,
-          ),
-        ),
-      )
+    dispatch(deleteCategory(category.id))
+      .unwrap()
+      .then(() => dispatch(notify(`Borraste la categoría ${category.description}.`)))
+      .catch(() => {})
   }
 
-  if (loading) return <p className="loading">Cargando categorías…</p>
+  if (loading && categories.length === 0) return <p className="loading">Cargando categorías…</p>
 
   return (
     <>
       {error && <div className="alert">{error}</div>}
-      {notice && <div className="alert alert-ok">{notice}</div>}
 
       <form className="panel" onSubmit={handleCreate}>
         <h2>Nueva categoría</h2>
@@ -140,7 +86,7 @@ function AdminCategories() {
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <button type="submit" className="btn" disabled={saving || !newName.trim()}>
+          <button type="submit" className="btn" disabled={loading || !newName.trim()}>
             Crear categoría
           </button>
         </div>
@@ -174,7 +120,7 @@ function AdminCategories() {
                           onChange={(e) => setEditName(e.target.value)}
                           autoFocus
                         />
-                        <button type="submit" className="btn btn-small" disabled={saving}>
+                        <button type="submit" className="btn btn-small" disabled={loading}>
                           Guardar
                         </button>
                         <button

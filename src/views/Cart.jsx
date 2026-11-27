@@ -1,68 +1,77 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { errorText, formatPrice } from '../api/config'
-import { useCart } from '../context/CartContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { formatPrice } from '../api/config'
+import { checkout, clearCart, removeItem, updateItem } from '../redux/cartSlice'
 import CartLine from '../components/CartLine'
 import ConfirmButton from '../components/ConfirmButton'
+import PaymentStep from '../components/PaymentStep'
 
-// Esta vista NO tiene useEffect: el carrito ya lo trajo CartContext una
-// sola vez. Cada accion actualiza el estado con lo que devuelve el back.
+// Esta vista NO tiene useEffect: el carrito ya lo trajo App una sola vez,
+// cuando cambio quien estaba logueado. Cada accion de aca guarda en el
+// estado global el carrito que devuelve el back, asi que nunca se vuelve
+// a pedir con un GET.
+//
+// La compra tiene tres pasos, y cual se esta viendo es estado LOCAL:
+//   'carrito'  -> la lista de productos
+//   'pago'     -> el medio de pago (simulado)
+//   y cuando hay orden confirmada, el comprobante.
 function Cart() {
-  const { cart, loading, units, updateItem, removeItem, clearCart, checkout } = useCart()
+  const dispatch = useDispatch()
+  const { cart, loading, error } = useSelector((state) => state.cart)
+
+  // Estado local: el paso, que fila esta ocupada, la orden confirmada y
+  // con que se pago. Nada de esto es informacion del back (el medio de
+  // pago es simulado y no viaja a ninguna parte).
+  const [step, setStep] = useState('carrito')
   const [busyItemId, setBusyItemId] = useState(null)
-  const [working, setWorking] = useState(false)
-  const [error, setError] = useState('')
   const [order, setOrder] = useState(null)
+  const [paidWith, setPaidWith] = useState('')
 
-  // Mensajes segun lo que responde el back.
-  const explain = (err) =>
-    err.status === 400
-      ? 'No hay stock suficiente para esa cantidad.'
-      : errorText(err, 'No se pudo actualizar el carrito. Probá de nuevo.')
+  // Valor derivado: cuantas unidades hay en total.
+  const units = cart.items.reduce((sum, item) => sum + item.quantity, 0)
 
-  // Marca la fila ocupada mientras viaja el pedido.
-  const runOnItem = (itemId, action) => {
+  // Marca la fila ocupada mientras viaja el pedido. unwrap() se usa solo
+  // para saber cuando termino: el carrito ya lo guardo el reducer.
+  const runOnItem = (itemId, accion) => {
     setBusyItemId(itemId)
-    setError('')
-    action()
-      .catch((err) => setError(explain(err)))
+    dispatch(accion)
+      .unwrap()
+      .catch(() => {})
       .finally(() => setBusyItemId(null))
   }
 
   const handleQuantity = (item, quantity) =>
-    runOnItem(item.id, () => updateItem(item.id, quantity))
+    runOnItem(item.id, updateItem({ itemId: item.id, quantity }))
 
-  const handleRemove = (item) => runOnItem(item.id, () => removeItem(item.id))
+  const handleRemove = (item) => runOnItem(item.id, removeItem(item.id))
 
-  const handleClear = () => {
-    setWorking(true)
-    setError('')
-    clearCart()
-      .catch((err) => setError(errorText(err, 'No se pudo vaciar el carrito. Probá de nuevo.')))
-      .finally(() => setWorking(false))
+  const handleClear = () => dispatch(clearCart())
+
+  // Recien aca se llama al back. El medio de pago llega como texto desde
+  // PaymentStep y se guarda solo para mostrarlo en el comprobante.
+  const handleCheckout = (medio) => {
+    dispatch(checkout())
+      .unwrap()
+      .then((orden) => {
+        setOrder(orden)
+        setPaidWith(medio)
+      })
+      // Si falla (por ejemplo, se quedo sin stock mientras compraba), el
+      // error ya quedo en el estado global y se vuelve al carrito para
+      // que pueda verlo y corregir las cantidades.
+      .catch(() => setStep('carrito'))
   }
 
-  const handleCheckout = () => {
-    setWorking(true)
-    setError('')
-    checkout()
-      .then(setOrder)
-      .catch((err) =>
-        setError(
-          err.status === 400
-            ? 'Alguno de los productos ya no tiene stock suficiente. Revisá las cantidades.'
-            : errorText(err, 'No se pudo confirmar la compra. Probá de nuevo.'),
-        ),
-      )
-      .finally(() => setWorking(false))
-  }
-
-  // Compra confirmada: se muestra la orden que devolvio el back.
+  // ---- paso 3: comprobante ----
   if (order) {
     return (
       <section className="receipt">
         <h1>¡Gracias por tu compra!</h1>
-        <p className="muted">Pedido número {order.id}. Ya descontamos el stock de cada producto.</p>
+        <p className="muted">
+          Pedido número {order.id}. Ya descontamos el stock de cada producto.
+          {paidWith && ` Pagaste con ${paidWith.toLowerCase()}.`}
+        </p>
         <ul>
           {order.items.map((item) => (
             <li key={item.id}>
@@ -89,7 +98,7 @@ function Cart() {
     )
   }
 
-  if (loading) return <p className="loading">Cargando tu carrito…</p>
+  if (loading && cart.items.length === 0) return <p className="loading">Cargando tu carrito…</p>
 
   if (cart.items.length === 0) {
     return (
@@ -103,8 +112,23 @@ function Cart() {
     )
   }
 
-  const busy = working || busyItemId !== null
+  // ---- paso 2: pago ----
+  if (step === 'pago') {
+    return (
+      <>
+        <h1>Pagar</h1>
+        {error && <div className="alert">{error}</div>}
+        <PaymentStep
+          total={cart.total}
+          procesando={loading}
+          onConfirm={handleCheckout}
+          onBack={() => setStep('carrito')}
+        />
+      </>
+    )
+  }
 
+  // ---- paso 1: el carrito ----
   return (
     <>
       <h1>Tu carrito</h1>
@@ -118,7 +142,7 @@ function Cart() {
               <CartLine
                 key={item.id}
                 item={item}
-                busy={busyItemId === item.id || working}
+                busy={busyItemId === item.id || loading}
                 onQuantity={handleQuantity}
                 onRemove={handleRemove}
               />
@@ -130,7 +154,7 @@ function Cart() {
             confirmLabel="Sí, vaciar"
             className="link-button clear-cart"
             onConfirm={handleClear}
-            disabled={busy}
+            disabled={loading}
           />
         </div>
 
@@ -146,8 +170,13 @@ function Cart() {
             <span>Total</span>
             <span>{formatPrice(cart.total)}</span>
           </div>
-          <button type="button" className="btn btn-block" onClick={handleCheckout} disabled={busy}>
-            {working ? 'Procesando…' : 'Confirmar compra'}
+          <button
+            type="button"
+            className="btn btn-block"
+            onClick={() => setStep('pago')}
+            disabled={loading}
+          >
+            Continuar al pago
           </button>
         </aside>
       </div>

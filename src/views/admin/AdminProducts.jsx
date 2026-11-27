@@ -1,155 +1,119 @@
 import { useEffect, useState } from 'react'
-import { URL, errorText, formatPrice, handleResponse, headers } from '../../api/config'
-import { useAuth } from '../../context/AuthContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { formatPrice } from '../../api/config'
+import {
+  createProduct,
+  deactivateProduct,
+  fetchAdminProducts,
+  reactivateProduct,
+  updateProduct,
+  updateStock,
+} from '../../redux/productSlice'
+import { fetchCategories } from '../../redux/categorySlice'
+import { notify } from '../../redux/uiSlice'
 import ProductForm from '../../components/ProductForm'
 import ProductPhoto from '../../components/ProductPhoto'
 import StockCell from '../../components/StockCell'
 import ConfirmButton from '../../components/ConfirmButton'
 
 function AdminProducts() {
-  const { token, user } = useAuth()
+  const dispatch = useDispatch()
 
-  const [products, setProducts] = useState([])
-  const [categories, setCategories] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  // null = formulario cerrado, 'new' = alta, o el producto que se edita.
-  const [editing, setEditing] = useState(null)
-  const [saving, setSaving] = useState(false)
+  const { products, loading, error } = useSelector((state) => state.product)
+  const { categories } = useSelector((state) => state.category)
+  const { user } = useSelector((state) => state.user)
 
-  // MONTAJE: productos y categorias se piden UNA vez, en paralelo.
-  // Despues, toda alta, edicion o baja actualiza estos arrays a mano.
+  // Estado LOCAL: que formulario esta abierto.
+  // null = cerrado, 'new' = alta, o el producto que se edita.
   //
-  // El token es dependencia porque se usa adentro del efecto. Mientras
-  // la sesion sigue abierta no cambia, asi que en la practica esto
-  // corre una sola vez; pero dejarlo afuera del array seria el error
-  // que ESLint marca con react-hooks/exhaustive-deps.
+  // Los avisos de "listo" ya no son estado local: se despachan al slice
+  // de interfaz con notify() y los dibuja el componente Notifications.
+  const [editing, setEditing] = useState(null)
+
+  // MONTAJE: productos y categorias se piden UNA vez.
+  //
+  // Despues, toda alta, edicion o baja actualiza el estado global con lo
+  // que devuelve el back: no se vuelve a pedir la lista nunca.
+  // Un efecto por cosa que se pide, cada uno con SU dependencia. Si
+  // compartieran el array, al llegar las categorias cambiaria
+  // categories.length y la lista de productos se pediria dos veces.
+
+  // La lista del panel, al montarse.
   useEffect(() => {
-    let active = true
+    dispatch(fetchAdminProducts())
+  }, [dispatch])
 
-    Promise.all([
-      // includeInactive: el panel es el unico lugar donde se ven los
-      // productos dados de baja. El back solo lo acepta si quien
-      // pregunta es administrador.
-      fetch(`${URL}/products?includeInactive=true`, { headers: headers(token) }).then(handleResponse),
-      fetch(`${URL}/categories`).then(handleResponse),
-    ])
-      .then(([productPage, categoryPage]) => {
-        if (!active) return
-        setProducts(productPage.content)
-        setCategories(categoryPage.content)
-      })
-      .catch(() => {
-        if (active) setError('No se pudieron cargar los productos.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
+  // Las categorias, solo si todavia no estan en el estado global: ya las
+  // trajo la primera pantalla que las necesito, y si el admin crea una,
+  // el reducer la agrego ahi mismo.
+  useEffect(() => {
+    if (categories.length === 0) dispatch(fetchCategories())
+  }, [dispatch, categories.length])
 
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [token])
-
-  const showNotice = (text) => {
-    setError('')
-    setNotice(text)
-  }
-
-  // POST (alta) o PUT (edicion). El back devuelve el producto guardado:
-  // se agrega o se reemplaza en el array, sin volver a pedir la lista.
+  // POST (alta) o PUT (edicion). El back devuelve el producto guardado y
+  // el reducer lo agrega o lo reemplaza en el estado global.
   const handleSave = (data) => {
-    setSaving(true)
-    setError('')
-
     const isNew = editing === 'new'
-    const body = JSON.stringify({ ...data, sellerId: user.id })
+    const body = { ...data, sellerId: user.id }
 
-    fetch(isNew ? `${URL}/products` : `${URL}/products/${editing.id}`, {
-      method: isNew ? 'POST' : 'PUT',
-      headers: headers(token),
-      body,
-    })
-      .then(handleResponse)
+    const accion = isNew ? createProduct(body) : updateProduct({ id: editing.id, ...body })
+
+    dispatch(accion)
+      .unwrap()
       .then((saved) => {
-        if (isNew) {
-          setProducts((prev) => [saved, ...prev])
-          showNotice(`Publicaste ${saved.description}.`)
-        } else {
-          setProducts((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
-          showNotice(`Guardaste los cambios de ${saved.description}.`)
-        }
+        dispatch(
+          notify(
+            isNew
+              ? `Publicaste ${saved.description}.`
+              : `Guardaste los cambios de ${saved.description}.`,
+          ),
+        )
         setEditing(null)
       })
-      .catch((err) => setError(errorText(err, 'No se pudo guardar el producto. Revisá los datos.')))
-      .finally(() => setSaving(false))
+      // El error ya quedo guardado en el estado global por el reducer:
+      // aca solo se evita que la promesa quede rechazada.
+      .catch(() => {})
   }
 
-  // PATCH del stock: se reemplaza solo ese producto con la respuesta.
-  // Devuelve la promesa para que StockCell sepa cuando termino.
+  // PATCH del stock. Devuelve la promesa para que StockCell sepa cuando
+  // termino de guardar.
   const handleStock = (product, stock) =>
-    fetch(`${URL}/products/${product.id}/stock?stock=${stock}`, {
-      method: 'PATCH',
-      headers: headers(token),
-    })
-      .then(handleResponse)
-      .then((updated) => {
-        setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-        showNotice(`El stock de ${updated.description} quedó en ${updated.stock}.`)
-      })
-      .catch((err) => setError(errorText(err, 'No se pudo actualizar el stock.')))
-
-  // DELETE devuelve 204 (sin cuerpo). Como ahora es una baja logica, el
-  // producto no se saca del array: se marca inactivo con lo que ya
-  // sabemos, sin volver a pedir la lista.
-  const handleDelete = (product) => {
-
-    fetch(`${URL}/products/${product.id}`, {
-      method: 'DELETE',
-      headers: headers(token),
-    })
-      .then(handleResponse)
-      .then(() => {
-        setProducts((prev) =>
-          prev.map((p) => (p.id === product.id ? { ...p, active: false } : p)),
-        )
-        showNotice(`${product.description} salió del catálogo.`)
-      })
-      .catch((err) =>
-        setError(errorText(err, `No se pudo dar de baja ${product.description}.`)),
+    dispatch(updateStock({ id: product.id, stock }))
+      .unwrap()
+      .then((updated) =>
+        dispatch(notify(`El stock de ${updated.description} quedó en ${updated.stock}.`)),
       )
+      .catch(() => {})
+
+  // DELETE: es una baja logica. El producto no se saca de la lista, se
+  // marca inactivo, igual que en la base de datos.
+  const handleDelete = (product) => {
+    dispatch(deactivateProduct(product.id))
+      .unwrap()
+      .then(() => dispatch(notify(`${product.description} salió del catálogo.`)))
+      .catch(() => {})
   }
 
-  // PATCH: vuelve a publicar. El back devuelve el producto actualizado
-  // y se reemplaza en el array.
+  // PATCH: vuelve a publicarlo.
   const handleReactivate = (product) => {
-    fetch(`${URL}/products/${product.id}/active?active=true`, {
-      method: 'PATCH',
-      headers: headers(token),
-    })
-      .then(handleResponse)
-      .then((updated) => {
-        setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-        showNotice(`${updated.description} volvió al catálogo.`)
-      })
-      .catch((err) => setError(errorText(err, 'No se pudo volver a publicar el producto.')))
+    dispatch(reactivateProduct(product.id))
+      .unwrap()
+      .then((updated) => dispatch(notify(`${updated.description} volvió al catálogo.`)))
+      .catch(() => {})
   }
 
-  // Mientras se edita, la tabla se esconde (ver abajo): el formulario
-  // queda solo en pantalla y no hace falta mover la pagina.
+  // Mientras se edita, la tabla se esconde: el formulario queda solo en
+  // pantalla y no hace falta mover la pagina.
   const startEdit = (product) => setEditing(product)
 
   // Valor derivado: no necesita estado propio.
   const activos = products.filter((product) => product.active)
 
-  if (loading) return <p className="loading">Cargando productos…</p>
+  if (loading && products.length === 0) return <p className="loading">Cargando productos…</p>
 
   return (
     <>
       {error && <div className="alert">{error}</div>}
-      {notice && <div className="alert alert-ok">{notice}</div>}
 
       {editing ? (
         // La key hace que el formulario se arme de cero al cambiar de
@@ -158,7 +122,7 @@ function AdminProducts() {
           key={editing === 'new' ? 'new' : editing.id}
           product={editing === 'new' ? null : editing}
           categories={categories}
-          saving={saving}
+          saving={loading}
           onSubmit={handleSave}
           onCancel={() => setEditing(null)}
         />

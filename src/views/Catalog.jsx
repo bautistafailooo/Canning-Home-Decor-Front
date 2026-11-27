@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { URL, errorText, handleResponse } from '../api/config'
-import { useAuth } from '../context/AuthContext'
-import { useCart } from '../context/CartContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchCategories } from '../redux/categorySlice'
+import { addItem } from '../redux/cartSlice'
 import Filters from '../components/Filters'
 import ProductList from '../components/ProductList'
 
@@ -10,37 +10,29 @@ const PAGE_SIZE = 12
 
 // Catalogo con filtros.
 //
-// Los filtros NO viven en un useState: viven en la URL. Asi el filtro se
-// puede compartir o guardar en favoritos, y el boton Atras del navegador
-// deshace el ultimo filtro, que es lo que la gente espera. Tener el mismo
-// dato en dos lugares (la URL y un estado) es justamente lo que hay que
+// Los filtros NO viven en un useState ni en el estado global: viven en la
+// URL. Asi el filtro se puede compartir o guardar en favoritos, y el boton
+// Atras del navegador deshace el ultimo filtro, que es lo que la gente
+// espera. Tener el mismo dato en dos lugares es justo lo que hay que
 // evitar.
 function Catalog() {
-  const { user, isBuyer } = useAuth()
-  const { addItem } = useCart()
+  const dispatch = useDispatch()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const [categories, setCategories] = useState([])
+  const { user } = useSelector((state) => state.user)
+  const { categories } = useSelector((state) => state.category)
+
+  // Estado local: cual producto se esta agregando y el cartel de aviso.
+  // Son cosas de esta pantalla, no informacion del back.
   const [addingId, setAddingId] = useState(null)
   const [notice, setNotice] = useState(null)
 
-  // MONTAJE: las categorias se piden una sola vez (array vacio).
+  // Las categorias de los filtros se piden solo si todavia no estan en
+  // el estado global: puede haberlas traido ya la portada.
   useEffect(() => {
-    let active = true
-
-    fetch(`${URL}/categories`)
-      .then(handleResponse)
-      .then((data) => {
-        if (active) setCategories(data.content)
-      })
-      .catch((error) => console.error('Error al cargar las categorías', error))
-
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [])
+    if (categories.length === 0) dispatch(fetchCategories())
+  }, [dispatch, categories.length])
 
   // Lo que hay en la URL, leido en cada render. No es estado.
   const categoryParam = searchParams.get('categoria')
@@ -65,6 +57,19 @@ function Catalog() {
   if (filters.maxPrice !== '') params.set('maxPrice', filters.maxPrice)
   const query = params.toString()
 
+  // Al cambiar de pagina o de filtro, volver arriba de la lista.
+  //
+  // Hace falta un efecto propio aca: el scroll general de App mira el
+  // pathname, y tocar "Siguiente" o un filtro NO cambia el pathname, solo
+  // la consulta (?pagina=2). Sin esto, al pasar de pagina te quedabas
+  // abajo de todo mirando el final de la lista nueva.
+  //
+  // Con "smooth" a proposito, al reves que el de App: aca no se cambia de
+  // pantalla, y el movimiento ayuda a entender que la lista se renovo.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [query])
+
   // Escribe los filtros en la URL. Cambiar cualquiera vuelve a la pagina 1.
   const applyFilters = (changes) => {
     const next = { ...filters, ...changes, page: 0 }
@@ -86,8 +91,12 @@ function Catalog() {
     setSearchParams(url)
   }
 
-  // POST /cart/items. El carrito se actualiza con la respuesta (ver
-  // CartContext); aca no se vuelve a pedir nada.
+  // Despacha la accion de agregar al carrito.
+  //
+  // unwrap() convierte el resultado del dispatch en una promesa normal: se
+  // resuelve si la accion salio bien y se rechaza si fallo. Se usa solo
+  // para mostrar el aviso en el momento; el carrito en si ya quedo
+  // guardado en el estado global por el reducer, y no se vuelve a pedir.
   const handleAdd = (product) => {
     if (!user) {
       navigate('/login', { state: { from: '/catalogo' } })
@@ -96,22 +105,16 @@ function Catalog() {
 
     setAddingId(product.id)
     setNotice(null)
-    addItem(product.id, 1)
+
+    dispatch(addItem({ productId: product.id, quantity: 1 }))
+      .unwrap()
       .then(() => setNotice({ ok: true, text: `Agregaste ${product.description} al carrito.` }))
-      .catch((error) =>
-        setNotice({
-          ok: false,
-          text:
-            error.status === 400
-              ? `No hay más stock de ${product.description}.`
-              : errorText(error, 'No se pudo agregar al carrito. Probá de nuevo.'),
-        }),
-      )
+      .catch((error) => setNotice({ ok: false, text: error.message }))
       .finally(() => setAddingId(null))
   }
 
   // El admin no compra: a el no se le muestra el boton de agregar.
-  const canBuy = !user || isBuyer
+  const canBuy = !user || user.role === 'USER'
 
   return (
     <>

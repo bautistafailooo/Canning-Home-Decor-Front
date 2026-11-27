@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { URL, handleResponse } from '../api/config'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchFeatured } from '../redux/productSlice'
+import { fetchCategories } from '../redux/categorySlice'
 import ProductCard from '../components/ProductCard'
 
 const CUANTOS_DESTACADOS = 4
@@ -9,38 +11,41 @@ const CUANTOS_DESTACADOS = 4
 // unas pocas piezas, y de ahi se entra a /catalogo, que es donde estan los
 // filtros y la paginacion.
 function Home() {
-  const [categories, setCategories] = useState([])
-  const [featured, setFeatured] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const dispatch = useDispatch()
 
-  // MONTAJE: los dos pedidos salen juntos y se esperan de una (array vacio).
+  // Esta vista se suscribe a dos porciones del estado global, porque
+  // muestra dos cosas distintas: categorias y productos.
+  const { featured, loading: cargandoProductos, error: errorProductos } = useSelector(
+    (state) => state.product,
+  )
+  const { categories, loading: cargandoCategorias, error: errorCategorias } = useSelector(
+    (state) => state.category,
+  )
+
+  // Un efecto por cosa que se pide, cada uno con SU dependencia.
+  //
+  // Estan separados a proposito y no juntos en un mismo useEffect: si
+  // compartieran el array, cualquier cambio en una dependencia volveria
+  // a disparar las dos llamadas. Cuando estaban juntos, al llegar las
+  // categorias cambiaba categories.length, el efecto corria de nuevo y
+  // los destacados se pedian dos veces.
+
+  // Las categorias se piden SOLO si todavia no estan en el estado
+  // global. Es una de las ventajas concretas de redux sobre tener el
+  // estado en cada vista: antes, entrar al home, ir al catalogo y volver
+  // pedia las categorias tres veces; ahora se piden una.
   useEffect(() => {
-    let active = true
+    if (categories.length === 0) dispatch(fetchCategories())
+  }, [dispatch, categories.length])
 
-    Promise.all([
-      fetch(`${URL}/categories`).then(handleResponse),
-      fetch(`${URL}/products?page=0&size=${CUANTOS_DESTACADOS}`).then(handleResponse),
-    ])
-      .then(([categoryPage, productPage]) => {
-        if (!active) return
-        setCategories(categoryPage.content)
-        setFeatured(productPage.content)
-      })
-      .catch((err) => {
-        console.error('Error al cargar la portada', err)
-        // Ademas de la consola, se le avisa al usuario en pantalla.
-        if (active) setError('No se pudieron cargar los productos. Probá de nuevo en un rato.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
+  // Los destacados, en cambio, se piden al montarse y nada mas.
+  useEffect(() => {
+    dispatch(fetchFeatured(CUANTOS_DESTACADOS))
+  }, [dispatch])
 
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [])
+  // Valores derivados: se calculan en el render, no son estados.
+  const loading = cargandoProductos || cargandoCategorias
+  const error = errorProductos || errorCategorias
 
   return (
     <>
@@ -63,7 +68,7 @@ function Home() {
         <section className="home-section">
           <h2>Elegí por ambiente</h2>
           <ul className="category-grid">
-            {categories.map((category) => ( //map esta mostrando las categorias y cada categoria es un link que lleva a catalogo con el filtro de categoria
+            {categories.map((category) => (
               <li key={category.id}>
                 {/* El filtro viaja en la URL, asi que este link abre el
                     catalogo ya filtrado por esa categoria. */}
@@ -83,7 +88,7 @@ function Home() {
             </Link>
           </div>
           <div className="product-grid">
-            {featured.map((product) => ( //map esta mostrando los productos con product card
+            {featured.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

@@ -1,14 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { clearUserError, login } from '../redux/userSlice'
 
 function Login() {
-  const { user, login } = useAuth()
+  const dispatch = useDispatch()
   const location = useLocation()
 
+  // El usuario, el cartel de error y el "ingresando" salen del estado
+  // global: ya no hacen falta estados locales para ninguno de los tres.
+  const { user, loading, error } = useSelector((state) => state.user)
+
+  // Estado LOCAL: lo que la persona va escribiendo en el formulario. Esto
+  // no es informacion del back, asi que no tiene por que ser global.
   const [form, setForm] = useState({ email: '', password: '' })
-  const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
+
+  // MONTAJE: limpia un error que haya quedado de un intento anterior.
+  useEffect(() => {
+    dispatch(clearUserError())
+  }, [dispatch])
 
   // Con sesion iniciada no se muestra el formulario: se redirige.
   // Es el UNICO lugar que decide a donde ir despues del login:
@@ -24,20 +34,15 @@ function Login() {
   }
 
   const handleSubmit = (e) => {
+    // Sin esto el formulario recarga la pagina, que es su comportamiento
+    // por defecto, y se perderia lo que la persona escribio.
     e.preventDefault()
-    setError('')
-    setSending(true)
 
-    // Si sale bien, AuthContext guarda el usuario, este componente se
-    // vuelve a dibujar y el <Navigate> de arriba hace la redireccion.
-    login(form.email, form.password).catch((err) => {
-      setError(
-        err.status === 401 || err.status === 403
-          ? 'El email o la contraseña no son correctos.'
-          : 'No se pudo conectar con el servidor. Fijate que el back esté levantado.',
-      )
-      setSending(false)
-    })
+    // Se despacha la accion de redux. Si sale bien, el usuario queda en el
+    // estado global, este componente se vuelve a dibujar y el <Navigate>
+    // de arriba hace la redireccion. Si sale mal, el reducer guarda el
+    // error y se muestra el cartel.
+    dispatch(login(form))
   }
 
   return (
@@ -73,8 +78,8 @@ function Login() {
           />
         </div>
 
-        <button type="submit" className="btn btn-block" disabled={sending}>
-          {sending ? 'Ingresando…' : 'Ingresar'}
+        <button type="submit" className="btn btn-block" disabled={loading}>
+          {loading ? 'Ingresando…' : 'Ingresar'}
         </button>
       </form>
 

@@ -1,99 +1,71 @@
 import { useEffect, useState } from 'react'
-import { URL, errorText, handleResponse, headers } from '../../api/config'
-import { useAuth } from '../../context/AuthContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { deleteUser, fetchUsers, updateUser } from '../../redux/userSlice'
+import { notify } from '../../redux/uiSlice'
 import ConfirmButton from '../../components/ConfirmButton'
 
 function AdminUsers() {
-  const { token, user: me } = useAuth()
+  const dispatch = useDispatch()
 
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  // Los usuarios y el usuario logueado viven en el MISMO slice: los dos
+  // son informacion de usuarios. Que uno lo vea solo el admin lo decide
+  // el back con JWT, no el front.
+  const { users, user: me, loading, error } = useSelector((state) => state.user)
+
+  // Estado local: que fila esta ocupada. Los avisos de "listo" van al
+  // slice de interfaz con notify().
   const [busyId, setBusyId] = useState(null)
 
-  // MONTAJE: unico GET de usuarios. /users requiere token de ADMIN, por
-  // eso el token es dependencia (se usa adentro del efecto).
+  // MONTAJE: unica vez que se pide la lista. El back solo la devuelve si
+  // el token es de un administrador, y ese token lo saca la accion del
+  // estado global.
   useEffect(() => {
-    let active = true
+    dispatch(fetchUsers())
+  }, [dispatch])
 
-    fetch(`${URL}/users`, { headers: headers(token) })
-      .then(handleResponse)
-      .then((data) => {
-        if (active) setUsers(data)
-      })
-      .catch(() => {
-        if (active) setError('No se pudieron cargar los usuarios.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [token])
-
-  const showNotice = (text) => {
-    setError('')
-    setNotice(text)
-  }
-
-  // PUT: el back pide los cuatro campos de UserRequest. Devuelve el
-  // usuario actualizado y se reemplaza en el array.
+  // PUT: el back pide los cuatro campos de UserRequest, no solo el que
+  // cambia. Devuelve el usuario actualizado y el reducer lo reemplaza.
   const handleRole = (target) => {
     const role = target.role === 'ADMIN' ? 'USER' : 'ADMIN'
     setBusyId(target.id)
 
-    fetch(`${URL}/users/${target.id}`, {
-      method: 'PUT',
-      headers: headers(token),
-      body: JSON.stringify({
+    dispatch(
+      updateUser({
+        id: target.id,
         username: target.username,
         name: target.name,
         surname: target.surname,
         role,
       }),
-    })
-      .then(handleResponse)
-      .then((updated) => {
-        setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
-        showNotice(
-          `${updated.name} ${updated.surname} ahora es ${updated.role === 'ADMIN' ? 'administrador' : 'comprador'}.`,
-        )
-      })
-      .catch((err) => setError(errorText(err, 'No se pudo cambiar el rol.')))
+    )
+      .unwrap()
+      .then((updated) =>
+        dispatch(
+          notify(
+            `${updated.name} ${updated.surname} ahora es ${updated.role === 'ADMIN' ? 'administrador' : 'comprador'}.`,
+          ),
+        ),
+      )
+      .catch(() => {})
       .finally(() => setBusyId(null))
   }
 
-  // DELETE (204): se saca del array.
+  // DELETE: el borrado es real, asi que el reducer lo saca del array.
   const handleDelete = (target) => {
     setBusyId(target.id)
 
-    fetch(`${URL}/users/${target.id}`, {
-      method: 'DELETE',
-      headers: headers(token),
-    })
-      .then(handleResponse)
-      .then(() => {
-        setUsers((prev) => prev.filter((u) => u.id !== target.id))
-        showNotice(`Borraste la cuenta de ${target.name} ${target.surname}.`)
-      })
-      .catch((err) =>
-        setError(
-          errorText(err, `No se puede borrar a ${target.name}: tiene compras o productos asociados.`),
-        ),
-      )
+    dispatch(deleteUser(target.id))
+      .unwrap()
+      .then(() => dispatch(notify(`Borraste la cuenta de ${target.name} ${target.surname}.`)))
+      .catch(() => {})
       .finally(() => setBusyId(null))
   }
 
-  if (loading) return <p className="loading">Cargando usuarios…</p>
+  if (loading && users.length === 0) return <p className="loading">Cargando usuarios…</p>
 
   return (
     <>
       {error && <div className="alert">{error}</div>}
-      {notice && <div className="alert alert-ok">{notice}</div>}
 
       <div className="table-wrap">
         <table>

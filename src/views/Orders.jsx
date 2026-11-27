@@ -1,40 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { URL, handleResponse, headers } from '../api/config'
-import { useAuth } from '../context/AuthContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchOrders } from '../redux/orderSlice'
 import OrderCard from '../components/OrderCard'
 
-// Historial de compras. Mismo patron que PostList del proyecto base:
-// la vista hace el fetch y cada orden se dibuja con OrderCard.
+// Historial de compras. La vista despacha la accion y cada orden se dibuja
+// con OrderCard, que es un componente tonto.
 function Orders() {
-  const { token } = useAuth()
-  const [orders, setOrders] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const dispatch = useDispatch()
+  const { orders, loading, error } = useSelector((state) => state.order)
 
-  // MONTAJE: un GET /orders. El back ya las devuelve de la mas nueva a
-  // la mas vieja. El token es dependencia porque se usa adentro.
+  // MONTAJE: una sola accion. El back ya las devuelve de la mas nueva a
+  // la mas vieja, y la accion saca el token del estado global.
   useEffect(() => {
-    let active = true
-
-    fetch(`${URL}/orders`, { headers: headers(token) })
-      .then(handleResponse)
-      .then((data) => {
-        if (active) setOrders(data)
-      })
-      .catch((err) => {
-        console.error('Error al cargar las compras', err)
-        if (active) setError('No se pudieron cargar tus compras. Probá de nuevo.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-
-    // DESMONTAJE
-    return () => {
-      active = false
-    }
-  }, [token])
+    dispatch(fetchOrders())
+  }, [dispatch])
 
   if (loading) return <p className="loading">Cargando tus compras…</p>
   if (error) return <div className="alert">{error}</div>

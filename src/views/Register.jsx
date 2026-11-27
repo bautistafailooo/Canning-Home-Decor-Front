@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { clearUserError, register } from '../redux/userSlice'
 
 // Los nombres coinciden con RegisterRequest del back.
 const EMPTY_FORM = {
@@ -12,11 +13,18 @@ const EMPTY_FORM = {
 }
 
 function Register() {
-  const { user, register } = useAuth()
+  const dispatch = useDispatch()
+  const { user, loading, error } = useSelector((state) => state.user)
 
+  // Estado local: el formulario.
   const [form, setForm] = useState(EMPTY_FORM)
-  const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
+  // La validacion de la contraseña es nuestra, no viene del back, asi que
+  // tambien es local.
+  const [aviso, setAviso] = useState('')
+
+  useEffect(() => {
+    dispatch(clearUserError())
+  }, [dispatch])
 
   if (user) return <Navigate to="/" replace />
 
@@ -28,24 +36,21 @@ function Register() {
     e.preventDefault()
 
     if (form.password.length < 6) {
-      setError('La contraseña tiene que tener al menos 6 caracteres.')
+      setAviso('La contraseña tiene que tener al menos 6 caracteres.')
       return
     }
 
-    setError('')
-    setSending(true)
-    // Si sale bien, el <Navigate> de arriba lleva a la tienda.
-    register(form).catch(() => {
-      setError('No pudimos crear la cuenta. Puede que el email o el usuario ya estén registrados.')
-      setSending(false)
-    })
+    setAviso('')
+    // Si sale bien, el usuario queda en el estado global y el <Navigate>
+    // de arriba lleva a la tienda.
+    dispatch(register(form))
   }
 
   return (
     <section className="auth">
       <h1>Crear cuenta</h1>
 
-      {error && <div className="alert">{error}</div>}
+      {(aviso || error) && <div className="alert">{aviso || error}</div>}
 
       <form onSubmit={handleSubmit}>
         <div className="field-row">
@@ -112,8 +117,8 @@ function Register() {
           <small>Mínimo 6 caracteres.</small>
         </div>
 
-        <button type="submit" className="btn btn-block" disabled={sending}>
-          {sending ? 'Creando cuenta…' : 'Crear cuenta'}
+        <button type="submit" className="btn btn-block" disabled={loading}>
+          {loading ? 'Creando cuenta…' : 'Crear cuenta'}
         </button>
       </form>
 

@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { URL } from '../api/config'
-import { useAuth } from '../context/AuthContext'
+import { useRef, useState } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { uploadPhoto } from '../redux/productSlice'
 
 // 10 MB: es el limite que tiene puesto el back en application.properties
 // (spring.servlet.multipart.max-file-size). Se chequea tambien aca para no
@@ -9,39 +9,17 @@ const MAX_BYTES = 10 * 1024 * 1024
 
 // Subida de fotos de producto.
 //
-// Manda el archivo a POST /uploads como multipart/form-data y guarda la
-// direccion que devuelve el back. El valor que maneja es un array de URLs:
-// la primera es la portada.
+// La llamada al back vive en la accion uploadPhoto, dentro del slice de
+// productos, como todas las demas. Lo que vuelve es la direccion de la
+// foto, que no es un estado global: va al formulario que esta abierto, que
+// si es estado local. Por eso se usa unwrap(), para quedarse con esa URL.
+//
+// El valor que maneja es un array de URLs: la primera es la portada.
 const PhotoUploader = ({ urls, onChange, disabled }) => {
-  const { token } = useAuth()
-    // Cambiar este numero hace que React arme el input de archivos de cero,
-  // vacio. Asi se puede volver a elegir la misma foto sin tocar el DOM.
-  const [inputKey, setInputKey] = useState(0)
-  const [uploading, setUploading] = useState(false)
+  const dispatch = useDispatch()
+  const { uploading } = useSelector((state) => state.product)
+  const inputRef = useRef(null)
   const [error, setError] = useState('')
-
-  // Sube UN archivo y devuelve su URL.
-  //
-  // Ojo con los headers: en multipart NO hay que poner Content-Type a mano.
-  // El navegador lo arma solo con el "boundary" que separa las partes del
-  // cuerpo; si lo escribimos nosotros, ese boundary falta y el back no
-  // puede leer el archivo. Por eso aca no se usa headers() de api/config,
-  // que siempre pone application/json: solo va el Authorization.
-  const uploadOne = (file) => {
-    const body = new FormData()
-    body.append('file', file)
-
-    return fetch(`${URL}/uploads`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body,
-    })
-      .then((response) => response.json().then((data) => ({ ok: response.ok, data })))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error(data.message ?? 'No se pudo subir la foto')
-        return data.url
-      })
-  }
 
   const handleFiles = (event) => {
     const files = Array.from(event.target.files)
@@ -50,22 +28,20 @@ const PhotoUploader = ({ urls, onChange, disabled }) => {
     const tooBig = files.find((file) => file.size > MAX_BYTES)
     if (tooBig) {
       setError(`${tooBig.name} pesa más de 10 MB. Achicala antes de subirla.`)
-        setInputKey((k) => k + 1)
+      event.target.value = ''
       return
     }
 
     setError('')
-    setUploading(true)
 
     // Promise.all las sube en paralelo y respeta el orden en que se
     // eligieron, aunque una termine antes que otra.
-    Promise.all(files.map(uploadOne))
+    Promise.all(files.map((file) => dispatch(uploadPhoto(file)).unwrap()))
       .then((nuevas) => onChange([...urls, ...nuevas]))
       .catch((err) => setError(err.message))
       .finally(() => {
-        setUploading(false)
         // Se limpia el input para poder volver a elegir el mismo archivo.
-        setInputKey((k) => k + 1)
+        event.target.value = ''
       })
   }
 
@@ -77,11 +53,8 @@ const PhotoUploader = ({ urls, onChange, disabled }) => {
   return (
     <div className="uploader">
       <div className="uploader-actions">
-                {/* El input de archivos del navegador queda oculto y lo abre el
-            label: tocar un <label htmlFor="photos"> es como tocar el input.
-            Es HTML comun, sin agarrar el elemento desde JavaScript. */}
         <input
-          key={inputKey}
+          ref={inputRef}
           id="photos"
           type="file"
           accept="image/jpeg,image/png,image/webp,image/gif"
@@ -90,13 +63,14 @@ const PhotoUploader = ({ urls, onChange, disabled }) => {
           onChange={handleFiles}
           disabled={disabled || uploading}
         />
-        <label
-          htmlFor="photos"
+        <button
+          type="button"
           className="btn btn-outline btn-small"
-          aria-disabled={disabled || uploading}
+          onClick={() => inputRef.current?.click()}
+          disabled={disabled || uploading}
         >
           {uploading ? 'Subiendo…' : 'Elegir fotos'}
-        </label>
+        </button>
         <small>JPG, PNG, WEBP o GIF, hasta 10 MB cada una.</small>
       </div>
 

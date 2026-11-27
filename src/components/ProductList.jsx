@@ -1,52 +1,33 @@
-import { useEffect, useState } from 'react'
-import { URL, handleResponse } from '../api/config'
+import { useEffect } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchProducts } from '../redux/productSlice'
 import ProductCard from './ProductCard'
 
-// Como PostList del proyecto base: este componente hace el fetch y le pasa
-// cada producto a ProductCard.
+// Este componente despacha la accion que trae el catalogo y le pasa cada
+// producto a ProductCard, que es un componente tonto: recibe datos por
+// props y los dibuja.
 //
-// La diferencia es el array de dependencias: [query] en lugar de [].
-// Se vuelve a pedir SOLO cuando cambia la consulta.
+// Ya no tiene ningun useState: los productos, el paginado, el "cargando" y
+// el error salen todos del estado global de redux.
+//
+// La dependencia del efecto es [dispatch, query]: se vuelve a pedir SOLO
+// cuando cambia la consulta.
 //
 // query llega armado como texto y no como objeto por un motivo concreto:
 // React compara las dependencias por identidad, y un objeto creado en cada
 // render del padre nunca es igual al anterior, asi que el efecto correria
 // siempre, en un bucle infinito. Dos textos iguales si son iguales.
 function ProductList({ query, page, onPageChange, onAdd, addingId, onReset }) {
-  const [products, setProducts] = useState([])
-  const [totalPages, setTotalPages] = useState(0)
-  const [totalElements, setTotalElements] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const dispatch = useDispatch()
+
+  // El componente se suscribe a la porcion de productos del estado global.
+  const { products, totalPages, totalElements, loading, error } = useSelector(
+    (state) => state.product,
+  )
 
   useEffect(() => {
-    let active = true
-    setLoading(true)
-    setError('')
-
-    fetch(`${URL}/products?${query}`)
-      .then(handleResponse)
-      .then((data) => {
-        if (!active) return
-        // El back devuelve una pagina de Spring: los productos estan en .content
-        setProducts(data.content)
-        setTotalPages(data.totalPages)
-        setTotalElements(data.totalElements)
-      })
-      .catch((err) => {
-        console.error('Error al cargar los productos', err)
-        if (active) setError('No se pudo cargar el catálogo. Fijate que el back esté levantado.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-
-    // DESMONTAJE: si la consulta cambia antes de que llegue la respuesta
-    // anterior, esa respuesta vieja se ignora y no pisa a la nueva.
-    return () => {
-      active = false
-    }
-  }, [query])
+    dispatch(fetchProducts(query))
+  }, [dispatch, query])
 
   if (loading) return <p className="loading">Cargando productos…</p>
   if (error) return <div className="alert">{error}</div>

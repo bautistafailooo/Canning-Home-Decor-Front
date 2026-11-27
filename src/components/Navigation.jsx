@@ -1,24 +1,36 @@
-import { startTransition } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-import { useCart } from '../context/CartContext'
+import { Link, NavLink } from 'react-router-dom'
+import { useDispatch, useSelector } from 'react-redux'
+import { logout } from '../redux/userSlice'
+import { resetCart } from '../redux/cartSlice'
+import { resetOrders } from '../redux/orderSlice'
 
 // Mismo papel que Navigation del proyecto base, con un menu distinto
 // segun quien este logueado.
 function Navigation() {
-  const { user, isAdmin, isBuyer, logout } = useAuth()
-  const { units } = useCart()
-  const navigate = useNavigate()
+  const dispatch = useDispatch()
 
-  // React Router 7 cambia de ruta dentro de una "transicion" (baja
-  // prioridad). Si logout() fuera una actualizacion comun, React la
-  // aplicaria primero: la pagina protegida en la que estaba (Mis compras,
-  // el panel) se volveria a dibujar sin usuario y lo mandaria al login.
-  // Con startTransition las dos cosas se aplican juntas: va a la tienda
-  // y recien ahi queda deslogueado.
+  // Se suscribe a dos porciones del estado global: usuario y carrito.
+  const { user } = useSelector((state) => state.user)
+  const { cart } = useSelector((state) => state.cart)
+
+  // Valores derivados: se calculan en cada render, no son estados aparte.
+  const isAdmin = user?.role === 'ADMIN'
+  const isBuyer = user?.role === 'USER'
+  const units = cart.items.reduce((sum, item) => sum + item.quantity, 0)
+
+  // Cerrar sesion son tres acciones sincronas, una por cada estado global
+  // que era de quien estaba logueado: se descarta el token, se vacia la
+  // copia del carrito y se borran las compras.
+  //
+  // Aca NO se cambia de ruta a mano. Si estaba en una pantalla protegida
+  // (Mis compras, el panel), al quedarse sin usuario ProtectedRoute lo
+  // lleva solo al login; y si estaba en una publica, se queda donde
+  // estaba. Navegar ademas desde aca seria pelearle al ruteo por quien
+  // decide primero.
   const handleLogout = () => {
-    navigate('/')
-    startTransition(() => logout())
+    dispatch(logout())
+    dispatch(resetCart())
+    dispatch(resetOrders())
   }
 
   return (

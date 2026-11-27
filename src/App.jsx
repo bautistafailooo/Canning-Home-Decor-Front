@@ -1,7 +1,10 @@
+import { useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
-import { AuthProvider } from './context/AuthContext'
-import { CartProvider } from './context/CartContext'
+import { useDispatch, useSelector } from 'react-redux'
+import { TOKEN_KEY, fetchMe } from './redux/userSlice'
+import { fetchCart, resetCart } from './redux/cartSlice'
 import Navigation from './components/Navigation'
+import Notifications from './components/Notifications'
 import Vines from './components/Vines'
 import ProtectedRoute from './components/ProtectedRoute'
 import Home from './views/Home'
@@ -21,68 +24,126 @@ import Footer from './components/Footer'
 // Pantallas que llevan las enredaderas a los costados.
 const CON_ENREDADERAS = ['/', '/catalogo', '/login', '/registro']
 
+// App es el unico componente que vive durante toda la sesion, asi que aca
+// estan los tres efectos de arranque: verificar el token guardado, guardar
+// o borrar ese token en el navegador, y traer el carrito de quien se
+// loguea. Ninguna vista tiene que ocuparse de esto.
 function App() {
   const { pathname } = useLocation()
+  const dispatch = useDispatch()
+
+  // El componente se suscribe a la porcion de usuario del estado global.
+  const { token, user } = useSelector((state) => state.user)
+  const isBuyer = user?.role === 'USER'
 
   // Valor derivado de la URL en cada render: no es estado ni efecto.
   const showVines = CON_ENREDADERAS.includes(pathname)
 
+  // Al cambiar de pantalla, arrancar desde arriba.
+  //
+  // El navegador conserva la posicion del scroll al cambiar de ruta: si
+  // venis scrolleado en el catalogo y entras a un producto, el detalle
+  // aparece empezado por la mitad. Pasa igual entre las pestañas del
+  // panel, que tambien son rutas.
+  //
+  // La dependencia es pathname y NO toda la location: asi cambiar un
+  // filtro del catalogo (que solo cambia el ?categoria=...) te deja
+  // donde estabas, que es lo que se espera al filtrar.
+  //
+  // Sin "smooth" a proposito: al cambiar de pagina el salto tiene que
+  // ser instantaneo. La animacion se usa en la paginacion del catalogo,
+  // donde la persona se queda en la misma pantalla.
+  useEffect(() => {
+    // El navegador guarda la posicion y la restaura el solo al volver
+    // atras o al refrescar, incluso despues de que nosotros subimos. En
+    // "manual" deja de hacerlo y la posicion la decidimos nosotros.
+    history.scrollRestoration = 'manual'
+    window.scrollTo(0, 0)
+  }, [pathname])
+
+  // MONTAJE: si al abrir la pagina ya habia un token guardado, se le
+  // pregunta al back de quien es. Corre una sola vez.
+  //
+  // El token se lee de localStorage y no del estado global para que la
+  // unica dependencia sea dispatch: asi el efecto se dispara al montarse
+  // y no cada vez que el token cambia (el login ya trae el usuario).
+  useEffect(() => {
+    if (localStorage.getItem(TOKEN_KEY)) dispatch(fetchMe())
+  }, [dispatch])
+
+  // Guardar el token en el navegador es un efecto secundario, y los
+  // reducers tienen que ser funciones puras. Por eso localStorage se toca
+  // en un unico lugar: este efecto, que sigue al token del estado global.
+  // Si hay token lo guarda, y si se cerro sesion o vencio, lo borra.
+  useEffect(() => {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  }, [token])
+
+  // El UNICO GET del carrito en toda la aplicacion. Se despacha cuando
+  // cambia quien esta logueado. Agregar, cambiar cantidad o quitar items
+  // NUNCA vuelve a disparar esto: esas acciones ya guardan en el estado
+  // global el carrito que devuelve el back.
+  //
+  // El admin no compra, asi que para el se limpia la copia local.
+  useEffect(() => {
+    if (token && isBuyer) dispatch(fetchCart())
+    else dispatch(resetCart())
+  }, [dispatch, token, isBuyer])
+
   return (
-    // AuthProvider y CartProvider comparten la sesion y el carrito con
-    // todas las vistas y componentes, sin pasar props de mano en mano.
-    <AuthProvider>
-      <CartProvider>
-        {showVines && <Vines />}
-        <Navigation />
+    <>
+      {showVines && <Vines />}
+      <Navigation />
+      <Notifications />
 
-        <main className="page">
-          <Routes>
-            {/* Publicas: cualquiera puede ver el catalogo */}
-            <Route path="/" element={<Home />} />
-            <Route path="/catalogo" element={<Catalog />} />
-            <Route path="/productos/:id" element={<ProductDetail />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/registro" element={<Register />} />
+      <main className="page">
+        <Routes>
+          {/* Publicas: cualquiera puede ver el catalogo */}
+          <Route path="/" element={<Home />} />
+          <Route path="/catalogo" element={<Catalog />} />
+          <Route path="/productos/:id" element={<ProductDetail />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/registro" element={<Register />} />
 
-            {/* Solo comprador (rol USER) */}
-            <Route
-              path="/carrito"
-              element={
-                <ProtectedRoute role="USER">
-                  <Cart />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mis-compras"
-              element={
-                <ProtectedRoute role="USER">
-                  <Orders />
-                </ProtectedRoute>
-              }
-            />
+          {/* Solo comprador (rol USER) */}
+          <Route
+            path="/carrito"
+            element={
+              <ProtectedRoute role="USER">
+                <Cart />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/mis-compras"
+            element={
+              <ProtectedRoute role="USER">
+                <Orders />
+              </ProtectedRoute>
+            }
+          />
 
-            {/* Solo administrador (rol ADMIN) */}
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute role="ADMIN">
-                  <AdminLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<AdminProducts />} />
-              <Route path="categorias" element={<AdminCategories />} />
-              <Route path="usuarios" element={<AdminUsers />} />
-            </Route>
+          {/* Solo administrador (rol ADMIN) */}
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute role="ADMIN">
+                <AdminLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<AdminProducts />} />
+            <Route path="categorias" element={<AdminCategories />} />
+            <Route path="usuarios" element={<AdminUsers />} />
+          </Route>
 
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </main>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
 
-        <Footer />
-      </CartProvider>
-    </AuthProvider>
+      <Footer />
+    </>
   )
 }
 

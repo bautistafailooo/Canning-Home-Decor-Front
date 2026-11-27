@@ -1,3 +1,5 @@
+import axios from 'axios'
+
 // Direccion del back (Spring Boot). Se puede cambiar sin tocar el codigo:
 // se define en el archivo .env de la raiz del proyecto.
 //
@@ -6,59 +8,58 @@
 // "npm run dev". Si no hay .env, se usa el puerto de siempre.
 export const URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4002'
 
-// Arma los headers de cada pedido. Si hay token lo manda como
-// "Authorization: Bearer ...", que es lo que espera el filtro JWT del back.
-export const headers = (token) => {
-  const result = { 'Content-Type': 'application/json' }
-  if (token) result.Authorization = `Bearer ${token}`
-  return result
+// La instancia de axios con la que hablan TODAS las acciones de redux.
+//
+// axios reemplaza a fetch. La diferencia que nos importa: axios devuelve
+// una promesa que se rechaza sola cuando el back responde 400, 403 o 404,
+// y convierte el JSON por nosotros. Con fetch habia que revisar
+// response.ok a mano y despues llamar a response.json().
+export const api = axios.create({ baseURL: URL })
+
+// Para los 4xx en los que el back no manda ningun motivo (por ejemplo un
+// 403 con el cuerpo vacio).
+const MENSAJE_POR_ESTADO = {
+  400: 'Los datos enviados no son válidos.',
+  401: 'Tu sesión venció. Volvé a ingresar.',
+  403: 'No tenés permiso para hacer esto.',
+  404: 'No encontramos lo que buscabas.',
 }
 
-// Va despues de cada fetch: .then(handleResponse)
+// Lo unico que hace este interceptor es mejorar el mensaje del error.
 //
-// fetch NO falla solo cuando el back responde 400, 403 o 404: hay que
-// revisar response.ok a mano. Si salio mal, se lanza un error para que
-// caiga en el .catch del componente.
+// Sin esto, el texto que termina en action.error.message es siempre el
+// generico de axios ("Request failed with status code 400") y se pierde el
+// motivo que manda el back ("La categoria tiene productos asociados").
+// Esta en un solo lugar para que las acciones queden limpias, sin un
+// try/catch repetido en cada una.
 //
-// Antes el error era siempre "Error 400" y se perdia lo que explicaba el
-// back. Ahora se lee el cuerpo de la respuesta: Spring manda ahi el motivo
-// de cada @ResponseStatus (por ejemplo "La categoria tiene productos
-// asociados"). Queda en error.serverMessage, y error.status se mantiene
-// para los casos en que la vista prefiere su propio texto.
-export const handleResponse = (response) => {
-  if (!response.ok) {
-    return response.text().then((body) => {
-      let serverMessage = ''
-      try {
-        serverMessage = JSON.parse(body).message ?? ''
-      } catch {
-        // El back no siempre responde JSON (por ejemplo un 403 vacio).
-        serverMessage = ''
-      }
+// El mensaje del back se usa SOLO cuando el error es 4xx, o sea cuando el
+// back lo decidio a proposito. Un 5xx es una falla interna y su mensaje
+// puede traer detalles de la base o de la consulta SQL: eso no va a la
+// pantalla del usuario.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    // Sin response no hubo respuesta: el back esta apagado o no hay red.
+    if (!error.response) {
+      error.message = 'No se pudo conectar con el servidor. Fijate que el back esté levantado.'
+      return Promise.reject(error)
+    }
 
-      const error = new Error(serverMessage || `Error ${response.status}`)
-      error.status = response.status
-      error.serverMessage = serverMessage
-      throw error
-    })
-  }
+    const { status, data } = error.response
+    const mensajeDelBack = data?.message
 
-  // 204 No Content (un DELETE que salio bien): no hay JSON para leer.
-  if (response.status === 204) return null
-  return response.json()
-}
+    if (status >= 400 && status < 500) {
+      error.message = mensajeDelBack || MENSAJE_POR_ESTADO[status] || error.message
+    }
 
-// Texto para mostrarle a la persona.
-//
-// Solo se muestra lo que dijo el back cuando el error es 4xx, o sea cuando
-// el back lo decidio a proposito ("La categoria tiene productos asociados").
-// Un 5xx es una falla interna y su mensaje puede traer detalles de la base
-// o de la consulta SQL: eso no va a la pantalla, va el texto propio de la
-// vista.
-export const errorText = (error, fallback) => {
-  const esDeNegocio = error?.status >= 400 && error?.status < 500
-  return (esDeNegocio && error.serverMessage) || fallback
-}
+    return Promise.reject(error)
+  },
+)
+
+// Config de axios para los endpoints que piden estar logueado.
+// Se usa asi:  api.get('/orders', auth(token))
+export const auth = (token) => ({ headers: { Authorization: `Bearer ${token}` } })
 
 // Formato de precio argentino: $ 125.000
 export const formatPrice = (value) =>

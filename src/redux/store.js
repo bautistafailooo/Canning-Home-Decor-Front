@@ -5,6 +5,7 @@ import cartReducer from './cartSlice'
 import orderReducer from './orderSlice'
 import userReducer from './userSlice'
 import uiReducer from './uiSlice'
+import favoriteReducer from './favoriteSlice'
 
 // El store es el almacen unico donde viven todos los estados globales.
 //
@@ -26,6 +27,7 @@ export const store = configureStore({
     order: orderReducer,
     user: userReducer,
     ui: uiReducer,
+    favorite: favoriteReducer,
   },
 })
 

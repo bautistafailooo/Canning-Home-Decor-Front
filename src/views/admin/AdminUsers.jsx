@@ -46,7 +46,7 @@ function AdminUsers() {
           ),
         ),
       )
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
       .finally(() => setBusyId(null))
   }
 
@@ -57,7 +57,7 @@ function AdminUsers() {
     dispatch(deleteUser(target.id))
       .unwrap()
       .then(() => dispatch(notify(`Borraste la cuenta de ${target.name} ${target.surname}.`)))
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
       .finally(() => setBusyId(null))
   }
 

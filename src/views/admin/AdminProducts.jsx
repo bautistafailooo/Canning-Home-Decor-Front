@@ -70,9 +70,10 @@ function AdminProducts() {
         )
         setEditing(null)
       })
-      // El error ya quedo guardado en el estado global por el reducer:
-      // aca solo se evita que la promesa quede rechazada.
-      .catch(() => {})
+      // El error de una mutacion NO se guarda en el estado global: lo
+      // muestra el componente que la despacho, como aviso. Si viviera en
+      // el slice, lo veria cualquier otra pantalla suscrita.
+      .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
   // PATCH del stock. Devuelve la promesa para que StockCell sepa cuando
@@ -83,7 +84,7 @@ function AdminProducts() {
       .then((updated) =>
         dispatch(notify(`El stock de ${updated.description} quedó en ${updated.stock}.`)),
       )
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
 
   // DELETE: es una baja logica. El producto no se saca de la lista, se
   // marca inactivo, igual que en la base de datos.
@@ -91,7 +92,7 @@ function AdminProducts() {
     dispatch(deactivateProduct(product.id))
       .unwrap()
       .then(() => dispatch(notify(`${product.description} salió del catálogo.`)))
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
   // PATCH: vuelve a publicarlo.
@@ -99,7 +100,7 @@ function AdminProducts() {
     dispatch(reactivateProduct(product.id))
       .unwrap()
       .then((updated) => dispatch(notify(`${updated.description} volvió al catálogo.`)))
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
   // Mientras se edita, la tabla se esconde: el formulario queda solo en

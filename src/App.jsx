@@ -3,6 +3,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { TOKEN_KEY, fetchMe } from './redux/userSlice'
 import { fetchCart, resetCart } from './redux/cartSlice'
+import { claveFavoritos, clearFavorites, leerFavoritos, setFavorites } from './redux/favoriteSlice'
 import Navigation from './components/Navigation'
 import Notifications from './components/Notifications'
 import Vines from './components/Vines'
@@ -14,6 +15,7 @@ import Login from './views/Login'
 import Register from './views/Register'
 import Cart from './views/Cart'
 import Orders from './views/Orders'
+import Favorites from './views/Favorites'
 import AdminLayout from './views/admin/AdminLayout'
 import AdminProducts from './views/admin/AdminProducts'
 import AdminCategories from './views/admin/AdminCategories'
@@ -22,7 +24,7 @@ import NotFound from './views/NotFound'
 import Footer from './components/Footer'
 
 // Pantallas que llevan las enredaderas a los costados.
-const CON_ENREDADERAS = ['/', '/catalogo', '/login', '/registro']
+const CON_ENREDADERAS = ['/', '/catalogo', '/login', '/registro', '/favoritos']
 
 // App es el unico componente que vive durante toda la sesion, asi que aca
 // estan los tres efectos de arranque: verificar el token guardado, guardar
@@ -34,6 +36,7 @@ function App() {
 
   // El componente se suscribe a la porcion de usuario del estado global.
   const { token, user } = useSelector((state) => state.user)
+  const { favorites } = useSelector((state) => state.favorite)
   const isBuyer = user?.role === 'USER'
 
   // Valor derivado de la URL en cada render: no es estado ni efecto.
@@ -80,6 +83,35 @@ function App() {
     else localStorage.removeItem(TOKEN_KEY)
   }, [token])
 
+  // Los favoritos son de cada comprador y se guardan en el navegador,
+  // por el mismo motivo que el token: el estado global de redux vive en
+  // memoria y se pierde al refrescar.
+  //
+  // Son dos efectos. Este CARGA los del comprador que inicio sesion, y
+  // los vacia cuando se va o cuando el que entra es administrador.
+  useEffect(() => {
+    if (isBuyer) dispatch(setFavorites(leerFavoritos(user.id)))
+    else dispatch(clearFavorites())
+  }, [dispatch, isBuyer, user?.id])
+
+  // Y este los GUARDA cada vez que cambian.
+  //
+  // Escribir en el navegador es un efecto secundario, asi que no va en el
+  // reducer -que tiene que ser una funcion pura- sino aca. Y solo escribe
+  // si hay comprador: al cerrar sesion la lista queda vacia, pero lo
+  // guardado no se pisa, asi que al volver a entrar sigue estando.
+  //
+  // El try/catch es por si el navegador tiene el almacenamiento
+  // bloqueado: no poder guardar los favoritos no puede romper la pagina.
+  useEffect(() => {
+    if (!isBuyer) return
+    try {
+      localStorage.setItem(claveFavoritos(user.id), JSON.stringify(favorites))
+    } catch {
+      // sin lugar para guardar: duran lo que dure la sesion
+    }
+  }, [favorites, isBuyer, user?.id])
+
   // El UNICO GET del carrito en toda la aplicacion. Se despacha cuando
   // cambia quien esta logueado. Agregar, cambiar cantidad o quitar items
   // NUNCA vuelve a disparar esto: esas acciones ya guardan en el estado
@@ -106,6 +138,7 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/registro" element={<Register />} />
 
+
           {/* Solo comprador (rol USER) */}
           <Route
             path="/carrito"
@@ -120,6 +153,15 @@ function App() {
             element={
               <ProtectedRoute role="USER">
                 <Orders />
+              </ProtectedRoute>
+            }
+          />
+          {/* Guardar favoritos es solo de compradores con sesion */}
+          <Route
+            path="/favoritos"
+            element={
+              <ProtectedRoute role="USER">
+                <Favorites />
               </ProtectedRoute>
             }
           />

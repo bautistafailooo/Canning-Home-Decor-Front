@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { fetchProductById } from '../redux/productSlice'
 import { addItem } from '../redux/cartSlice'
 import Price from '../components/Price'
+import FavoriteButton from '../components/FavoriteButton'
 import ProductPhoto from '../components/ProductPhoto'
 import QuantityPicker from '../components/QuantityPicker'
 
@@ -100,7 +101,11 @@ function ProductDetail() {
 
         <div className="detail-info">
           {product.category && <p className="product-meta">{product.category.description}</p>}
-          <h1>{product.description}</h1>
+
+          <div className="detail-title">
+            <h1>{product.description}</h1>
+            <FavoriteButton product={product} />
+          </div>
 
           <Price product={product} big />
           {product.discount > 0 && <p className="muted">Tiene {product.discount}% de descuento.</p>}

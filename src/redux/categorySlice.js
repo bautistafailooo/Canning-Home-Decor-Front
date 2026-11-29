@@ -89,9 +89,12 @@ const categorySlice = createSlice({
         // Se conserva todo lo que habia y se agrega la nueva al final.
         state.categories = [...state.categories, action.payload]
       })
-      .addCase(createCategory.rejected, (state, action) => {
+      .addCase(createCategory.rejected, (state) => {
         state.loading = false
-        state.error = action.error.message
+        // El error de una MUTACION no se guarda en el estado global: la
+        // pantalla ya esta dibujada y solo fallo la accion, asi que el
+        // aviso lo muestra el componente que la despacho. Si se guardara
+        // aca, lo veria cualquier otra pantalla suscrita a este slice.
       })
 
       // --- renombrar ---
@@ -104,9 +107,8 @@ const categorySlice = createSlice({
         const index = state.categories.findIndex((c) => c.id === action.payload.id)
         if (index !== -1) state.categories[index] = action.payload
       })
-      .addCase(updateCategory.rejected, (state, action) => {
+      .addCase(updateCategory.rejected, (state) => {
         state.loading = false
-        state.error = action.error.message
       })
 
       // --- borrar ---
@@ -118,9 +120,7 @@ const categorySlice = createSlice({
         // borrado es real: la fila ya no esta en la base.
         state.categories = state.categories.filter((c) => c.id !== action.payload)
       })
-      .addCase(deleteCategory.rejected, (state, action) => {
-        state.error = action.error.message
-      })
+      .addCase(deleteCategory.rejected, () => {})
   },
 })
 

@@ -39,7 +39,7 @@ function AdminCategories() {
         setNewName('')
         dispatch(notify(`Creaste la categoría ${created.description}.`))
       })
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
   const startEdit = (category) => {
@@ -59,7 +59,7 @@ function AdminCategories() {
         setEditingId(null)
         dispatch(notify(`La categoría ahora se llama ${updated.description}.`))
       })
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
   // DELETE: aca el borrado es real, asi que el reducer la saca del array.
@@ -68,7 +68,7 @@ function AdminCategories() {
     dispatch(deleteCategory(category.id))
       .unwrap()
       .then(() => dispatch(notify(`Borraste la categoría ${category.description}.`)))
-      .catch(() => {})
+      .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
   if (loading && categories.length === 0) return <p className="loading">Cargando categorías…</p>

@@ -9,9 +9,11 @@ import { resetOrders } from '../redux/orderSlice'
 function Navigation() {
   const dispatch = useDispatch()
 
-  // Se suscribe a dos porciones del estado global: usuario y carrito.
+  // Se suscribe a tres porciones del estado global: usuario, carrito y
+  // favoritos. Cada una viene de su propio slice.
   const { user } = useSelector((state) => state.user)
   const { cart } = useSelector((state) => state.cart)
+  const { favorites } = useSelector((state) => state.favorite)
 
   // Valores derivados: se calculan en cada render, no son estados aparte.
   const isAdmin = user?.role === 'ADMIN'
@@ -45,6 +47,10 @@ function Navigation() {
 
         {isBuyer && (
           <>
+            <NavLink to="/favoritos" className="cart-link">
+              Favoritos
+              {favorites.length > 0 && <span className="badge">{favorites.length}</span>}
+            </NavLink>
             <NavLink to="/mis-compras">Mis compras</NavLink>
             <NavLink to="/carrito" className="cart-link">
               Carrito

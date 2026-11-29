@@ -235,9 +235,12 @@ const productSlice = createSlice({
         // NO se vuelve a pedir la lista: el back ya devolvio el producto.
         state.products = [action.payload, ...state.products]
       })
-      .addCase(createProduct.rejected, (state, action) => {
+      .addCase(createProduct.rejected, (state) => {
         state.loading = false
-        state.error = action.error.message
+        // El error de una MUTACION no se guarda en el estado global: la
+        // pantalla ya esta dibujada y solo fallo la accion, asi que el
+        // aviso lo muestra el componente que la despacho. Si se guardara
+        // aca, lo veria cualquier otra pantalla suscrita a este slice.
       })
 
       // --- edicion ---
@@ -252,9 +255,8 @@ const productSlice = createSlice({
         const index = state.products.findIndex((p) => p.id === action.payload.id)
         if (index !== -1) state.products[index] = action.payload
       })
-      .addCase(updateProduct.rejected, (state, action) => {
+      .addCase(updateProduct.rejected, (state) => {
         state.loading = false
-        state.error = action.error.message
       })
 
       // --- stock ---
@@ -265,9 +267,7 @@ const productSlice = createSlice({
         const index = state.products.findIndex((p) => p.id === action.payload.id)
         if (index !== -1) state.products[index] = action.payload
       })
-      .addCase(updateStock.rejected, (state, action) => {
-        state.error = action.error.message
-      })
+      .addCase(updateStock.rejected, () => {})
 
       // --- baja logica ---
       .addCase(deactivateProduct.pending, (state) => {
@@ -280,9 +280,7 @@ const productSlice = createSlice({
         const index = state.products.findIndex((p) => p.id === action.payload)
         if (index !== -1) state.products[index].active = false
       })
-      .addCase(deactivateProduct.rejected, (state, action) => {
-        state.error = action.error.message
-      })
+      .addCase(deactivateProduct.rejected, () => {})
 
       // --- volver a publicar ---
       .addCase(reactivateProduct.pending, (state) => {
@@ -292,9 +290,7 @@ const productSlice = createSlice({
         const index = state.products.findIndex((p) => p.id === action.payload.id)
         if (index !== -1) state.products[index] = action.payload
       })
-      .addCase(reactivateProduct.rejected, (state, action) => {
-        state.error = action.error.message
-      })
+      .addCase(reactivateProduct.rejected, () => {})
 
       // --- subir foto ---
       .addCase(uploadPhoto.pending, (state) => {
@@ -304,9 +300,8 @@ const productSlice = createSlice({
       .addCase(uploadPhoto.fulfilled, (state) => {
         state.uploading = false
       })
-      .addCase(uploadPhoto.rejected, (state, action) => {
+      .addCase(uploadPhoto.rejected, (state) => {
         state.uploading = false
-        state.error = action.error.message
       })
   },
 })

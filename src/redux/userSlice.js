@@ -207,9 +207,7 @@ const userSlice = createSlice({
         const index = state.users.findIndex((u) => u.id === action.payload.id)
         if (index !== -1) state.users[index] = action.payload
       })
-      .addCase(updateUser.rejected, (state, action) => {
-        state.error = action.error.message
-      })
+      .addCase(updateUser.rejected, () => {})
 
       // --- borrar una cuenta ---
       .addCase(deleteUser.pending, (state) => {
@@ -219,9 +217,7 @@ const userSlice = createSlice({
         // El payload es el id: el DELETE no devuelve cuerpo.
         state.users = state.users.filter((u) => u.id !== action.payload)
       })
-      .addCase(deleteUser.rejected, (state, action) => {
-        state.error = action.error.message
-      })
+      .addCase(deleteUser.rejected, () => {})
   },
 })
 

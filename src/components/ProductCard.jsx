@@ -1,9 +1,14 @@
 import { Link } from 'react-router-dom'
+import FavoriteButton from './FavoriteButton'
 import Price from './Price'
 import ProductPhoto from './ProductPhoto'
 
 // Como PostCard del proyecto base: solo recibe datos por props y los
 // muestra. No llama a la API.
+//
+// El corazon es la excepcion aparente: FavoriteButton se conecta solo al
+// estado global, asi que esta tarjeta sigue sin saber nada de favoritos
+// ni recibir una prop para eso.
 function ProductCard({ product, onAdd, adding }) {
   return (
     <article className="product-card">
@@ -20,6 +25,8 @@ function ProductCard({ product, onAdd, adding }) {
           )}
         </div>
       </Link>
+
+      <FavoriteButton product={product} className="fav-on-card" />
 
       <div>
         <Link to={`/productos/${product.id}`}>

@@ -57,19 +57,6 @@ function Catalog() {
   if (filters.maxPrice !== '') params.set('maxPrice', filters.maxPrice)
   const query = params.toString()
 
-  // Al cambiar de pagina o de filtro, volver arriba de la lista.
-  //
-  // Hace falta un efecto propio aca: el scroll general de App mira el
-  // pathname, y tocar "Siguiente" o un filtro NO cambia el pathname, solo
-  // la consulta (?pagina=2). Sin esto, al pasar de pagina te quedabas
-  // abajo de todo mirando el final de la lista nueva.
-  //
-  // Con "smooth" a proposito, al reves que el de App: aca no se cambia de
-  // pantalla, y el movimiento ayuda a entender que la lista se renovo.
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [query])
-
   // Escribe los filtros en la URL. Cambiar cualquiera vuelve a la pagina 1.
   const applyFilters = (changes) => {
     const next = { ...filters, ...changes, page: 0 }

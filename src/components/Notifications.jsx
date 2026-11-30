@@ -1,24 +1,10 @@
-import { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { dismiss } from '../redux/uiSlice'
 
-const SEGUNDOS = 5
-
-// Un aviso. Cada uno tiene su propio temporizador, por eso es un
-// componente aparte y no un bucle dentro del de abajo.
-//
-// Fijate en el return del useEffect: esa es la funcion de limpieza, y
-// aca hace falta de verdad. React la ejecuta al desmontarse el
-// componente, o sea cuando el aviso se cierra. Sin ella, si lo cerras a
-// mano antes de los 5 segundos, el setTimeout sigue vivo y mas tarde
-// intenta despachar el dismiss de un aviso que ya no existe.
+// Un aviso. Se cierra con la cruz, o cuando llega el siguiente aviso
+// (el slice guarda uno solo por vez).
 function Toast({ item }) {
   const dispatch = useDispatch()
-
-  useEffect(() => {
-    const temporizador = setTimeout(() => dispatch(dismiss(item.id)), SEGUNDOS * 1000)
-    return () => clearTimeout(temporizador)
-  }, [dispatch, item.id])
 
   return (
     <li className={item.tone === 'error' ? 'toast toast-error' : 'toast'}>

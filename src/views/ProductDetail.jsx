@@ -13,7 +13,7 @@ function ProductDetail() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
 
-  const { product, loading, error } = useSelector((state) => state.product)
+    const { product, productId, loading, error } = useSelector((state) => state.product)
   const { user } = useSelector((state) => state.user)
 
   // Estado LOCAL: cosas de esta pantalla que no vienen del back.
@@ -25,12 +25,17 @@ function ProductDetail() {
   // MONTAJE / ACTUALIZACION: un pedido por producto.
   // La dependencia es el id de la URL: solo se vuelve a pedir si cambia.
   // Al cambiar de producto se vuelve a la primera foto y a la cantidad 1.
+  // Si el producto guardado ya es este, no se vuelve a pedir.
+    useEffect(() => {
+    if (productId !== id) dispatch(fetchProductById(id))
+  }, [dispatch, id, productId])
+
+  // Al cambiar de producto se vuelve a la primera foto y a la cantidad 1.
   useEffect(() => {
-    dispatch(fetchProductById(id))
     setPhotoIndex(0)
     setQuantity(1)
     setNotice(null)
-  }, [dispatch, id])
+  }, [id])
 
   const handleAdd = () => {
     if (!user) {

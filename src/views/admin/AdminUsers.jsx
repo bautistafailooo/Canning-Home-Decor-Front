@@ -20,8 +20,8 @@ function AdminUsers() {
   // el token es de un administrador, y ese token lo saca la accion del
   // estado global.
   useEffect(() => {
-    dispatch(fetchUsers())
-  }, [dispatch])
+    if (users.length === 0) dispatch(fetchUsers())
+  }, [dispatch, users.length])
 
   // PUT: el back pide los cuatro campos de UserRequest, no solo el que
   // cambia. Devuelve el usuario actualizado y el reducer lo reemplaza.

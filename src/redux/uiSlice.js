@@ -27,8 +27,9 @@ const uiSlice = createSlice({
       // nanoid viene con Redux Toolkit.
       prepare: (text, tone = 'ok') => ({ payload: { id: nanoid(), text, tone } }),
 
+      // Se muestra un aviso por vez: el nuevo reemplaza al anterior.
       reducer: (state, action) => {
-        state.notifications.push(action.payload)
+        state.notifications = [action.payload]
       },
     },
 

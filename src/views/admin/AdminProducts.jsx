@@ -19,7 +19,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 function AdminProducts() {
   const dispatch = useDispatch()
 
-  const { products, loading, error } = useSelector((state) => state.product)
+  const { products, loadedQuery, loading, error } = useSelector((state) => state.product)
   const { categories } = useSelector((state) => state.category)
   const { user } = useSelector((state) => state.user)
 
@@ -40,8 +40,8 @@ function AdminProducts() {
 
   // La lista del panel, al montarse.
   useEffect(() => {
-    dispatch(fetchAdminProducts())
-  }, [dispatch])
+    if (loadedQuery !== 'admin') dispatch(fetchAdminProducts())
+  }, [dispatch, loadedQuery])
 
   // Las categorias, solo si todavia no estan en el estado global: ya las
   // trajo la primera pantalla que las necesito, y si el admin crea una,

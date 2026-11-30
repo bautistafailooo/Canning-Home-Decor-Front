@@ -21,13 +21,15 @@ function ProductList({ query, page, onPageChange, onAdd, addingId, onReset }) {
   const dispatch = useDispatch()
 
   // El componente se suscribe a la porcion de productos del estado global.
-  const { products, totalPages, totalElements, loading, error } = useSelector(
+  const { products, loadedQuery, totalPages, totalElements, loading, error } = useSelector(
     (state) => state.product,
   )
 
+  // Solo se pide si lo que esta guardado no es esta misma consulta.
+  // Ir al detalle y volver no repite el GET; cambiar un filtro si.
   useEffect(() => {
-    dispatch(fetchProducts(query))
-  }, [dispatch, query])
+    if (loadedQuery !== query) dispatch(fetchProducts(query))
+  }, [dispatch, query, loadedQuery])
 
   if (loading) return <p className="loading">Cargando productos…</p>
   if (error) return <div className="alert">{error}</div>

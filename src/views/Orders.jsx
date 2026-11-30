@@ -8,13 +8,13 @@ import OrderCard from '../components/OrderCard'
 // con OrderCard, que es un componente tonto.
 function Orders() {
   const dispatch = useDispatch()
-  const { orders, loading, error } = useSelector((state) => state.order)
+  const { orders, loaded, loading, error } = useSelector((state) => state.order)
 
   // MONTAJE: una sola accion. El back ya las devuelve de la mas nueva a
   // la mas vieja, y la accion saca el token del estado global.
   useEffect(() => {
-    dispatch(fetchOrders())
-  }, [dispatch])
+    if (!loaded) dispatch(fetchOrders())
+  }, [dispatch, loaded])
 
   if (loading) return <p className="loading">Cargando tus compras…</p>
   if (error) return <div className="alert">{error}</div>

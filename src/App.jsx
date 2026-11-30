@@ -42,28 +42,6 @@ function App() {
   // Valor derivado de la URL en cada render: no es estado ni efecto.
   const showVines = CON_ENREDADERAS.includes(pathname)
 
-  // Al cambiar de pantalla, arrancar desde arriba.
-  //
-  // El navegador conserva la posicion del scroll al cambiar de ruta: si
-  // venis scrolleado en el catalogo y entras a un producto, el detalle
-  // aparece empezado por la mitad. Pasa igual entre las pestañas del
-  // panel, que tambien son rutas.
-  //
-  // La dependencia es pathname y NO toda la location: asi cambiar un
-  // filtro del catalogo (que solo cambia el ?categoria=...) te deja
-  // donde estabas, que es lo que se espera al filtrar.
-  //
-  // Sin "smooth" a proposito: al cambiar de pagina el salto tiene que
-  // ser instantaneo. La animacion se usa en la paginacion del catalogo,
-  // donde la persona se queda en la misma pantalla.
-  useEffect(() => {
-    // El navegador guarda la posicion y la restaura el solo al volver
-    // atras o al refrescar, incluso despues de que nosotros subimos. En
-    // "manual" deja de hacerlo y la posicion la decidimos nosotros.
-    history.scrollRestoration = 'manual'
-    window.scrollTo(0, 0)
-  }, [pathname])
-
   // MONTAJE: si al abrir la pagina ya habia un token guardado, se le
   // pregunta al back de quien es. Corre una sola vez.
   //
@@ -100,16 +78,8 @@ function App() {
   // reducer -que tiene que ser una funcion pura- sino aca. Y solo escribe
   // si hay comprador: al cerrar sesion la lista queda vacia, pero lo
   // guardado no se pisa, asi que al volver a entrar sigue estando.
-  //
-  // El try/catch es por si el navegador tiene el almacenamiento
-  // bloqueado: no poder guardar los favoritos no puede romper la pagina.
   useEffect(() => {
-    if (!isBuyer) return
-    try {
-      localStorage.setItem(claveFavoritos(user.id), JSON.stringify(favorites))
-    } catch {
-      // sin lugar para guardar: duran lo que dure la sesion
-    }
+    if (isBuyer) localStorage.setItem(claveFavoritos(user.id), JSON.stringify(favorites))
   }, [favorites, isBuyer, user?.id])
 
   // El UNICO GET del carrito en toda la aplicacion. Se despacha cuando

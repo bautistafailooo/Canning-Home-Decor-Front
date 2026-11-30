@@ -16,16 +16,10 @@ import { createSlice } from '@reduxjs/toolkit'
 // suyos: sin el id, la segunda heredaria los de la primera.
 export const claveFavoritos = (userId) => `canning-favoritos-${userId}`
 
-// El try/catch es porque en una ventana de incognito, o con el
-// almacenamiento bloqueado, leer puede fallar. Si falla se devuelve la
-// lista vacia en vez de romper la aplicacion entera.
+// Lee los favoritos guardados de ese comprador. Si no hay, lista vacia.
 export const leerFavoritos = (userId) => {
-  try {
-    const texto = localStorage.getItem(claveFavoritos(userId))
-    return texto ? JSON.parse(texto) : []
-  } catch {
-    return []
-  }
+  const texto = localStorage.getItem(claveFavoritos(userId))
+  return texto ? JSON.parse(texto) : []
 }
 
 const favoriteSlice = createSlice({

@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { api, auth } from '../api/config'
+import { checkout } from './cartSlice'
 
 // Estado global de las compras del usuario logueado.
 //
@@ -25,6 +26,8 @@ const orderSlice = createSlice({
 
   initialState: {
     orders: [],
+    // Si ya se trajeron, no se vuelven a pedir al entrar a Mis compras.
+    loaded: false,
     loading: false,
     error: null,
   },
@@ -33,6 +36,7 @@ const orderSlice = createSlice({
   reducers: {
     resetOrders: (state) => {
       state.orders = []
+      state.loaded = false
       state.error = null
     },
   },
@@ -46,10 +50,16 @@ const orderSlice = createSlice({
       .addCase(fetchOrders.fulfilled, (state, action) => {
         state.loading = false
         state.orders = action.payload
+        state.loaded = true
       })
       .addCase(fetchOrders.rejected, (state, action) => {
         state.loading = false
         state.error = action.error.message
+      })
+      // Compra nueva: si las compras ya estaban cargadas, se agrega
+      // adelante con lo que devolvio el back. Sin otro GET.
+      .addCase(checkout.fulfilled, (state, action) => {
+        if (state.loaded) state.orders = [action.payload, ...state.orders]
       })
   },
 })

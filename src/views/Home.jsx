@@ -40,8 +40,8 @@ function Home() {
 
   // Los destacados, en cambio, se piden al montarse y nada mas.
   useEffect(() => {
-    dispatch(fetchFeatured(CUANTOS_DESTACADOS))
-  }, [dispatch])
+    if (featured.length === 0) dispatch(fetchFeatured(CUANTOS_DESTACADOS))
+  }, [dispatch, featured.length])
 
   // Valores derivados: se calculan en el render, no son estados.
   const loading = cargandoProductos || cargandoCategorias

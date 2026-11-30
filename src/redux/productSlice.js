@@ -1,5 +1,6 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import { createAsyncThunk, createSlice, isFulfilled } from '@reduxjs/toolkit'
 import { api, auth } from '../api/config'
+import { checkout } from './cartSlice'
 
 // Estado global de los productos.
 //
@@ -139,10 +140,17 @@ const productSlice = createSlice({
   initialState: {
     // El catalogo, con los datos de paginado que manda Spring.
     products: [],
+    // Que consulta trajo la lista que esta guardada: la del catalogo
+    // (los filtros) o 'admin' (el panel, con los dados de baja).
+    // Si la vista pide lo mismo que ya esta, no se vuelve a llamar al back.
+    loadedQuery: null,
     totalPages: 0,
     totalElements: 0,
     // El de la pantalla de detalle, aparte para no pisar el catalogo.
-    product: null,
+        product: null,
+    // El id del detalle que se pidio. Se anota apenas sale el pedido, asi
+    // la vista sabe que ese producto ya se esta trayendo y no lo pide dos veces.
+    productId: null,
     // Las piezas de la portada.
     featured: [],
     loading: false,
@@ -173,6 +181,7 @@ const productSlice = createSlice({
       .addCase(fetchProducts.fulfilled, (state, action) => {
         state.loading = false
         state.products = action.payload.content
+        state.loadedQuery = action.meta.arg
         state.totalPages = action.payload.totalPages
         state.totalElements = action.payload.totalElements
       })
@@ -196,10 +205,11 @@ const productSlice = createSlice({
       })
 
       // --- detalle ---
-      .addCase(fetchProductById.pending, (state) => {
+            .addCase(fetchProductById.pending, (state, action) => {
         state.loading = true
         state.error = null
         state.product = null
+        state.productId = action.meta.arg
       })
       .addCase(fetchProductById.fulfilled, (state, action) => {
         state.loading = false
@@ -218,6 +228,7 @@ const productSlice = createSlice({
       .addCase(fetchAdminProducts.fulfilled, (state, action) => {
         state.loading = false
         state.products = action.payload
+        state.loadedQuery = 'admin'
       })
       .addCase(fetchAdminProducts.rejected, (state, action) => {
         state.loading = false
@@ -303,6 +314,23 @@ const productSlice = createSlice({
       .addCase(uploadPhoto.rejected, (state) => {
         state.uploading = false
       })
+
+      // Una compra cambia el stock: la proxima vez que se entre al
+      // catalogo o a la portada se vuelven a pedir, para no mostrar
+      // stock viejo.
+      .addCase(checkout.fulfilled, (state) => {
+        state.loadedQuery = null
+        state.featured = []
+      })
+
+      // Si el admin cambia un producto, la portada se vuelve a pedir la
+      // proxima vez que se entre, para no mostrar datos viejos.
+      .addMatcher(
+        isFulfilled(createProduct, updateProduct, updateStock, deactivateProduct, reactivateProduct),
+        (state) => {
+          state.featured = []
+        },
+      )
   },
 })
 

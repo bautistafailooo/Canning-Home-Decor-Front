@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { api, auth } from '../api/config'
+import { fetchMe, login, logout } from './userSlice'
 
 // Estado global de las categorias.
 //
@@ -11,11 +12,18 @@ import { api, auth } from '../api/config'
 // ACCIONES
 // ---------------------------------------------------------------------
 
-// Publica: la ve cualquiera, logueado o no.
-export const fetchCategories = createAsyncThunk('category/fetchCategories', async () => {
-  const { data } = await api.get('/categories')
-  return data.content
-})
+// Publica: la ve cualquiera, logueado o no. Si el que pide es admin, trae
+// tambien las dadas de baja, para el panel. La tienda filtra las activas.
+export const fetchCategories = createAsyncThunk(
+  'category/fetchCategories',
+  async (_, { getState }) => {
+    const { token, user } = getState().user
+    const config =
+      user?.role === 'ADMIN' ? { ...auth(token), params: { includeInactive: true } } : {}
+    const { data } = await api.get('/categories', config)
+    return data.content
+  },
+)
 
 // Alta. Solo admin. El back devuelve la categoria creada, con su id.
 export const createCategory = createAsyncThunk(
@@ -37,15 +45,25 @@ export const updateCategory = createAsyncThunk(
   },
 )
 
-// Borrado real: una categoria no figura en ninguna compra, asi que se
-// puede borrar. El back la rechaza si todavia tiene productos.
+// Baja logica, igual que en productos: la categoria queda en la base con
+// active en false. El back la rechaza si todavia tiene productos publicados.
 // Responde 204 sin cuerpo, por eso se devuelve el id.
-export const deleteCategory = createAsyncThunk(
-  'category/deleteCategory',
+export const deactivateCategory = createAsyncThunk(
+  'category/deactivateCategory',
   async (id, { getState }) => {
     const { token } = getState().user
     await api.delete(`/categories/${id}`, auth(token))
     return id
+  },
+)
+
+// Volver a activar una categoria dada de baja.
+export const reactivateCategory = createAsyncThunk(
+  'category/reactivateCategory',
+  async (id, { getState }) => {
+    const { token } = getState().user
+    const { data } = await api.patch(`/categories/${id}/active?active=true`, null, auth(token))
+    return data
   },
 )
 
@@ -111,16 +129,42 @@ const categorySlice = createSlice({
         state.loading = false
       })
 
-      // --- borrar ---
-      .addCase(deleteCategory.pending, (state) => {
+      // --- dar de baja ---
+      .addCase(deactivateCategory.pending, (state) => {
         state.error = null
       })
-      .addCase(deleteCategory.fulfilled, (state, action) => {
-        // El payload es el id. Aca si se saca del array, porque el
-        // borrado es real: la fila ya no esta en la base.
-        state.categories = state.categories.filter((c) => c.id !== action.payload)
+      .addCase(deactivateCategory.fulfilled, (state, action) => {
+        // El payload es el id. No se saca del array: se marca inactiva,
+        // que es lo que hace la baja logica en la base.
+        const index = state.categories.findIndex((c) => c.id === action.payload)
+        if (index !== -1) state.categories[index].active = false
       })
-      .addCase(deleteCategory.rejected, () => {})
+      .addCase(deactivateCategory.rejected, () => {})
+
+      // --- volver a activar ---
+      .addCase(reactivateCategory.pending, (state) => {
+        state.error = null
+      })
+      .addCase(reactivateCategory.fulfilled, (state, action) => {
+        const index = state.categories.findIndex((c) => c.id === action.payload.id)
+        if (index !== -1) state.categories[index] = action.payload
+      })
+      .addCase(reactivateCategory.rejected, () => {})
+
+      // Si entra o sale un admin, la lista cambia (el admin ve tambien las
+      // dadas de baja): se vacia y la proxima pantalla la vuelve a pedir.
+      .addCase(logout, (state) => {
+        state.categories = []
+      })
+      // login devuelve { token, user } y fetchMe devuelve el usuario solo.
+      .addMatcher(
+        (action) =>
+          (login.fulfilled.match(action) && action.payload.user.role === 'ADMIN') ||
+          (fetchMe.fulfilled.match(action) && action.payload.role === 'ADMIN'),
+        (state) => {
+          state.categories = []
+        },
+      )
   },
 })
 

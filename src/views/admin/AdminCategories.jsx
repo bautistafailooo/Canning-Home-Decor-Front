@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   createCategory,
-  deleteCategory,
+  deactivateCategory,
   fetchCategories,
+  reactivateCategory,
   updateCategory,
 } from '../../redux/categorySlice'
 import { notify } from '../../redux/uiSlice'
@@ -62,12 +63,21 @@ function AdminCategories() {
       .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
-  // DELETE: aca el borrado es real, asi que el reducer la saca del array.
-  // El back lo rechaza si la categoria todavia tiene productos.
-  const handleDelete = (category) => {
-    dispatch(deleteCategory(category.id))
+  // DELETE: baja logica, igual que en productos. El reducer la marca
+  // inactiva, no la saca del array. El back lo rechaza si la categoria
+  // todavia tiene productos publicados.
+  const handleDeactivate = (category) => {
+    dispatch(deactivateCategory(category.id))
       .unwrap()
-      .then(() => dispatch(notify(`Borraste la categoría ${category.description}.`)))
+      .then(() => dispatch(notify(`Diste de baja la categoría ${category.description}.`)))
+      .catch((err) => dispatch(notify(err.message, 'error')))
+  }
+
+  // PATCH: vuelve a activarla. El reducer la reemplaza con la que devuelve el back.
+  const handleReactivate = (category) => {
+    dispatch(reactivateCategory(category.id))
+      .unwrap()
+      .then(() => dispatch(notify(`Volviste a activar la categoría ${category.description}.`)))
       .catch((err) => dispatch(notify(err.message, 'error')))
   }
 
@@ -110,7 +120,7 @@ function AdminCategories() {
             </thead>
             <tbody>
               {categories.map((category) => (
-                <tr key={category.id}>
+                <tr key={category.id} className={category.active ? undefined : 'row-inactive'}>
                   {editingId === category.id ? (
                     <td colSpan={2}>
                       <form className="inline-form" onSubmit={handleRename}>
@@ -134,7 +144,10 @@ function AdminCategories() {
                     </td>
                   ) : (
                     <>
-                      <td>{category.description}</td>
+                      <td>
+                        {category.description}
+                        {!category.active && <div className="product-meta">Dada de baja</div>}
+                      </td>
                       <td>
                         <div className="row-actions">
                           <button
@@ -144,12 +157,22 @@ function AdminCategories() {
                           >
                             Renombrar
                           </button>
-                          <ConfirmButton
-                            label="Borrar"
-                            question="¿Borrar la categoría?"
-                            className="btn btn-danger btn-small"
-                            onConfirm={() => handleDelete(category)}
-                          />
+                          {category.active ? (
+                            <ConfirmButton
+                              label="Dar de baja"
+                              question="¿Dar de baja la categoría?"
+                              className="btn btn-danger btn-small btn-toggle"
+                              onConfirm={() => handleDeactivate(category)}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-small btn-toggle"
+                              onClick={() => handleReactivate(category)}
+                            >
+                              Volver a activar
+                            </button>
+                          )}
                         </div>
                       </td>
                     </>

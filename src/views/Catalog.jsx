@@ -119,7 +119,7 @@ function Catalog() {
             Escribir no cambia la key, asi que no se pierde el foco. */}
         <Filters
           key={`${filters.search}|${filters.minPrice}|${filters.maxPrice}`}
-          categories={categories}
+          categories={categories.filter((c) => c.active)}
           filters={filters}
           onApply={applyFilters}
         />

@@ -116,11 +116,14 @@ const ProductForm = ({ product, categories, saving, onSubmit, onCancel }) => {
           <label htmlFor="categoryId">Categoría</label>
           <select id="categoryId" name="categoryId" value={form.categoryId} onChange={handleChange}>
             <option value="">Sin categoría</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.description}
-              </option>
-            ))}
+            {/* Solo las activas, salvo la que el producto ya tiene. */}
+            {categories
+              .filter((c) => c.active || String(c.id) === String(form.categoryId))
+              .map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.description}
+                </option>
+              ))}
           </select>
         </div>
       </div>

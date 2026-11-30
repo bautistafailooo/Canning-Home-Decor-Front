@@ -44,6 +44,8 @@ function Home() {
   }, [dispatch, featured.length])
 
   // Valores derivados: se calculan en el render, no son estados.
+  // La tienda muestra solo las categorias activas.
+  const activas = categories.filter((c) => c.active)
   const loading = cargandoProductos || cargandoCategorias
   const error = errorProductos || errorCategorias
 
@@ -64,11 +66,11 @@ function Home() {
       {loading && <p className="loading">Cargando…</p>}
       {error && <div className="alert">{error}</div>}
 
-      {categories.length > 0 && (
+      {activas.length > 0 && (
         <section className="home-section">
           <h2>Elegí por ambiente</h2>
           <ul className="category-grid">
-            {categories.map((category) => (
+            {activas.map((category) => (
               <li key={category.id}>
                 {/* El filtro viaja en la URL, asi que este link abre el
                     catalogo ya filtrado por esa categoria. */}

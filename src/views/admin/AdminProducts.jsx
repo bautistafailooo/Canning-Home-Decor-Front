@@ -197,13 +197,13 @@ function AdminProducts() {
                         <ConfirmButton
                           label="Dar de baja"
                           question="¿Sacarlo del catálogo?"
-                          className="btn btn-danger btn-small"
+                          className="btn btn-danger btn-small btn-toggle"
                           onConfirm={() => handleDelete(product)}
                         />
                       ) : (
                         <button
                           type="button"
-                          className="btn btn-small"
+                          className="btn btn-small btn-toggle"
                           onClick={() => handleReactivate(product)}
                         >
                           Volver a publicar

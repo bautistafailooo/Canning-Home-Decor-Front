@@ -1641,6 +1641,12 @@ th.num {
   flex-wrap: wrap;
 }
 
+/* "Dar de baja" y "Volver a publicar" tienen el mismo ancho, asi el boton
+   Editar o Renombrar queda en el mismo lugar en todas las filas. */
+.btn-toggle {
+  min-width: 11.5rem;
+}
+
 .thumb {
   width: 44px;
   min-width: 44px;
